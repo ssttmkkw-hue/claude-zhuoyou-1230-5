@@ -136,6 +136,8 @@ async function main() {
         [0, 1, 2].forEach(by => [0, 1, 2].forEach(o => { if (by !== o && s.rounds[r].guesses[by][o] === bag[o]) { mark[by]++; mark[o]++; } }));
         assert.deepEqual(await js(`[...document.querySelectorAll('.score tbody tr')].map(t=>+t.children[4].textContent)`), mark); v += await js(`document.querySelectorAll('.edges .miss .why').length`);
         assert.equal(await js(`document.querySelectorAll('.edges .why').length`), 4); assert.doesNotMatch(await js(`document.getElementById('app').textContent`), /undefined|NaN/);
+        assert.match(await text('.cheer'), /本轮最佳造景|三件作品全被认出|每件作品都有人看走眼|谁也没认出谁/); assert.equal(await js(`document.querySelectorAll('.unveil').length`), 1);
+        if (r === 1) { await tap('.cheer'); assert.equal(await js(`document.querySelectorAll('.unveil').length`), 0); } else await sleep(1800);
         await layout('对局揭晓'); if (r < 2) await shot(tag + 'reveal' + r);
         const all = await js(`document.querySelectorAll('[data-why]').length`);
         for (let k = 0; k < all; k++) { await js(`document.querySelectorAll('[data-why]')[${k}].click()`); if (!k) await layout('比对'); assert.doesNotMatch(await text('#why'), /undefined|NaN/); assert.match(await text('#why'), /正确答案/); if (k < 2 && r < 2) await shot(`${tag}why${r}${k}`); await tap('[data-close]'); }
@@ -195,7 +197,12 @@ async function main() {
       assert.equal(await cells(), '52..2.3..');
       await tap('[data-ed=erase]'); await tap('[data-cell="6"]'); assert.equal(await cells(), '52..2....');
       await tap('[data-ed=clear]'); assert.equal(await cells(), '.........');
-      await tap('[data-ed=undo]'); assert.equal(await cells(), '52..2....'); done('彩砖：点选、拖放、互换、拆、清空、撤销，拖出和第二指不误放');
+      await tap('[data-ed=undo]'); assert.equal(await cells(), '52..2....'); 
+      /* 一笔划填：从空格划起，只填空格，不动已有的砖，一次撤销；划出台外或被打断都不算。 */
+      await tap('[data-ed=clear]'); await tap('[data-tray="5"]'); await tap('[data-cell="1"]'); await tap('[data-tray="1"]'); const q2 = (await saved()).seq;
+      await drag('[data-cell="0"]', '[data-cell="2"]', true); await drag('[data-cell="0"]', [4, 4]); assert.equal((await saved()).seq, q2); assert.equal(await js(`document.querySelectorAll('.cell .brick').length`), 1);
+      await drag('[data-cell="0"]', '[data-cell="2"]'); assert.equal(await cells(), '151......'); assert.equal((await saved()).seq, q2 + 1); await tap('[data-ed=undo]'); assert.equal(await cells(), '.5.......');
+      for (let k = 0; k < 2; k++) await tap('[data-ed=undo]'); assert.equal(await cells(), '52..2....'); done('彩砖：点选、拖放、互换、拆、清空、撤销、划填，拖出和第二指不误放');
       await tap('.seal'); assert.equal(await js(`!!document.querySelector('#ask[open]')`), false);
 
       await tap('.target'); await layout('放大'); await tap('[data-wall=all]'); await layout('图墙'); await shot('wall');

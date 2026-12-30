@@ -111,6 +111,8 @@
           if (!isInt(a.from, 0, CELLS) || !isInt(a.to, 0, CELLS)) return bad('input');
           return { data: swapIn(swapIn(d, a.from, d[a.to]), a.to, d[a.from]) };
         }
+        /* 一笔划过几格，只填空格，算一步。 */
+        if (a.op === 'fill') return Array.isArray(a.cells) && a.cells.every(c => isInt(c, 0, CELLS)) && isInt(a.brick, 0, BRICKS.length) ? { data: d.map((c, i) => (c === null && a.cells.includes(i) ? a.brick : c)) } : bad('input');
         if (!isInt(a.cell, 0, CELLS)) return bad('input');
         if (a.op === 'erase') return { data: swapIn(d, a.cell, null) };
         if (a.op === 'place' && isInt(a.brick, 0, BRICKS.length)) return { data: swapIn(d, a.cell, a.brick) };
@@ -119,7 +121,7 @@
       shapes: d => d.map((c, i) => c === null ? null : { t: 'rect', c, x: i % 3 * 100 / 3, y: Math.floor(i / 3) * 100 / 3, w: 100 / 3, h: 100 / 3 }).filter(Boolean)
     },
     {
-      key: 'cord', name: '长绳', tip: '两条绳，每条拉四个点',
+      key: 'cord', name: '长绳', tip: '一两条绳，每条四个点',
       empty: () => Array(CORDS).fill(null).map(() => []),
       valid: d => Array.isArray(d) && d.length === CORDS && d.every(c => Array.isArray(c) && c.length <= POINTS &&
         c.every(p => Array.isArray(p) && p.length === 2 && isInt(p[0], 2, 99) && isInt(p[1], 2, 99))),
@@ -144,8 +146,8 @@
       },
       shapes: d => d.map((c, i) => c.length > 1 && { t: 'line', c: ['#2f4a86', '#b4502f'][i], w: 3, p: c.flat() }).filter(Boolean)
     },
-    looseTool('stick', '棍石', STICKS, '四根木棍，四颗石子'),
-    looseTool('block', '积木', BLOCKS, '六块积木，可以叠放'),
+    looseTool('stick', '棍石', STICKS, '四棍四石，不必用完'),
+    looseTool('block', '积木', BLOCKS, '六块可叠，不必用完'),
     {
       key: 'stamp', name: '印章', tip: '恰好选三枚物象章',
       empty: () => [],

@@ -37,10 +37,11 @@ test('相似度在 0–1 之间，九区得分之和等于相似度', () => {
 });
 
 test('手抖也认得：零件与绳点各偏移最多 7，一视同仁的比对仍认出八成五以上', () => {
-  const r = dice(9), off = () => (r() - 0.5) * 14;
+  /* 每份草案抖四十次，各组各材料单独起种子：只抖四次时结果会随别组草案的改动忽高忽低。 */
   for (const wall of walls) for (const t of [1, 2, 3]) {
+    const r = dice(9), off = () => (r() - 0.5) * 14;
     let ok = 0, n = 0;
-    wall.forEach((s, i) => drafts.of(s, t, wall).forEach(d => { for (let k = 0; k < 4; k++) {
+    wall.forEach((s, i) => drafts.of(s, t, wall).forEach(d => { for (let k = 0; k < 40; k++) {
       const moved = d.reduce((w, it, a) => {
         if (t === 1) return it.reduce((v, p, q) => TOOLS[1].edit(v, { op: 'put', i: a, p: q, x: p[0] + off(), y: p[1] + off() }).data || v, w);
         return it ? TOOLS[t].edit(w, { op: 'put', i: a, x: it.x + off(), y: it.y + off() }).data || w : w;

@@ -26,6 +26,7 @@
   let botTimer;
   let of = null;             // 正在猜哪一席的作品
   let guardUntil = 0;
+  let fresh = false;         // 刚揭晓：三件依次亮相。续玩和刷新时直接摆好
   let warned = false;
 
   /* ---------- 小工具 ---------- */
@@ -88,6 +89,7 @@
       game = r.state;
     }
     persist();
+    fresh = game.phase === 'reveal';
     enter();
   }
   /* 发起动作时记下的 seq 一起交给裁判，连点和旧按钮只会生效一次。 */
@@ -97,7 +99,7 @@
     if (!r.ok) return r.error;
     game = r.state;
     persist();
-    if (was.phase !== game.phase || was.seat !== game.seat || was.round !== game.round) enter();
+    if (was.phase !== game.phase || was.seat !== game.seat || was.round !== game.round) { fresh = game.phase === 'reveal'; enter(); }
     return null;
   }
 
@@ -210,7 +212,7 @@
       patchLens();
       patchSide();
     } else if (game.phase === 'guess') { app.innerHTML = guessHTML(); patchGuess(); }
-    else if (game.phase === 'reveal') app.innerHTML = scored() ? revealHTML() : compareHTML();
+    else if (game.phase === 'reveal') { app.innerHTML = scored() ? revealHTML() : compareHTML(); app.classList.toggle('unveil', fresh && scored()); fresh = false; }
     else app.innerHTML = scored() ? rankHTML() : endHTML();
   }
   /* 宽屏造景时图墙直接摆在旁边，不用来回开弹层；窄屏不生成。窗口变宽变窄只增减这一块，不动编辑台。 */
@@ -403,11 +405,19 @@
       <div class="pair"><figure>${pieces.html(toolAt(seat, round), data)}</figure><figure>${scenes.svg(wall()[targets[seat]])}</figure></div>
       <ul class="edges">${verdicts(round, seat)}</ul></section>`).join('')}</div>`;
   }
+  /* 一句话点出这轮最值得看的。 */
+  function cheer(r) {
+    const best = SEATS.map((_, i) => i).filter(i => r.read[i] === 2).map(i => `${name(i)}的${TOOLS[toolAt(i, game.round)].name}`);
+    if (best.length === SEATS.length) return '三件作品全被认出来，这轮心有灵犀。';
+    if (best.length) return `本轮最佳造景：${best.join('、')}，另外两席都认出来了。`;
+    return r.edges.some(e => e.hit) ? '这轮每件作品都有人看走眼。' : '这轮谁也没认出谁，看看大家都想到哪儿去了。';
+  }
   function revealHTML() {
     const r = rules.resultOf(game, game.round), sum = rules.totals(game);
     return `${top(`第 ${game.round + 1} 轮揭晓`)}
       <table class="score"><thead><tr><th scope="col">席位</th><th scope="col">猜中别人</th><th scope="col">被人猜中</th><th scope="col">本轮</th><th scope="col">累计</th></tr></thead>
       <tbody>${SEATS.map((n, i) => `<tr><th scope="row">${name(i)}${rules.isBot(game, i) ? `<small>${eyeOf(i).name}</small>` : ''}</th><td>${r.guessed[i]}</td><td>${r.read[i]}</td><td><b>+${r.total[i]}</b></td><td>${sum[i]}</td></tr>`).join('')}</tbody></table>
+      <p class="cheer">${cheer(r)}</p>
       ${roundHTML(game.round)}
       <button class="btn main" data-act="next" data-seq="${game.seq}">${game.round + 1 < game.len ? `进入第 ${game.round + 2} 轮，材料轮换` : '看总榜'}</button>`;
   }
@@ -572,6 +582,8 @@
   };
 
   editor.listen(app);
+  /* 亮相时点一下任何地方，就直接摆好。 */
+  app.addEventListener('pointerdown', () => app.classList.remove('unveil'));
   app.addEventListener('click', e => {
     if (performance.now() < guardUntil || editor.click(e)) return;
     const b = e.target.closest('button');

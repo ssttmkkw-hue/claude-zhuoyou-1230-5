@@ -323,3 +323,9 @@ test('图墙编号：每组每幅来回换算一致，混编按 deck 查', () =>
   scenes.CODES.forEach(g => scenes.wallOf(g, null).forEach((s, i) => { const id = scenes.idAt(g, null, i); assert.equal(scenes.ALL[id], s); assert.deepEqual(scenes.spotOf(id), { group: g, at: i }); }));
   const d = scenes.deal(9); scenes.wallOf(2, d).forEach((s, i) => assert.equal(scenes.ALL[scenes.idAt(2, d, i)], s));
 });
+
+test('彩砖一笔划过：只填空格，算一步，越界拒绝，全是满格时不算动作', () => {
+  const T = TOOLS[0], d = T.edit(T.empty(), { op: 'place', cell: 1, brick: 5 }).data, f = (w, cells, brick = 2) => T.edit(w, { op: 'fill', cells, brick });
+  assert.deepEqual(f(d, [0, 1, 2]).data, [2, 5, 2, null, null, null, null, null, null]); assert.equal(f(d, [1]).error, 'same');
+  [[[9]], [[0], 6], ['0'], [null]].forEach(a => assert.equal(f(d, ...a).error, 'input'));
+});

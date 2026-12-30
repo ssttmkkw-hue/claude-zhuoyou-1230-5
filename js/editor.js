@@ -274,7 +274,7 @@
     drag = null;
     if (d.ghost) d.ghost.remove();
     if ('prev' in d) { sel = d.prev; armed = d.was; }   // 取消拖拽连选中也还原
-    if (d.on) { dragEnded = performance.now(); if (T().key === 'brick') mark(null); else patch(); }
+    if (d.on) { dragEnded = performance.now(); if (T().key === 'brick' && !d.sweep) mark(null); else patch(); }
   }
 
   function down(e) {
@@ -287,7 +287,11 @@
     if (k === 'brick') {
       const from = src.dataset.cell ? +src.dataset.cell : null;
       const color = from === null ? +src.dataset.tray : ctx.draft()[from];
-      if (color === null) return;
+      if (color === null) {
+        /* 拿着砖从空格划起：一路把空格填上，松手才算数。 */
+        if (typeof sel === 'number') drag = Object.assign(base, { sweep: [from], color: sel });
+        return;
+      }
       drag = Object.assign(base, { from, color, body: G.pieces.brick(color) });
       return;
     }
@@ -315,6 +319,20 @@
       drag = Object.assign(base, { i, dx: it ? it.x - pt.x : 0, dy: it ? it.y - pt.y : 0 });
     }
   }
+  /* 手指快时两次事件会隔几格，沿途补采样。 */
+  function sweep(e) {
+    const { lx = drag.x, ly = drag.y } = drag, n = Math.max(1, Math.ceil(Math.hypot(e.clientX - lx, e.clientY - ly) / 12));
+    for (let k = 1; k <= n; k++) {
+      const c = dropCell(lx + (e.clientX - lx) * k / n, ly + (e.clientY - ly) * k / n);
+      if (c !== null && !drag.sweep.includes(c)) drag.sweep.push(c);
+    }
+    drag.lx = e.clientX; drag.ly = e.clientY;
+    drag.sweep.forEach(c => { if (ctx.draft()[c] === null) $(`[data-cell="${c}"]`).innerHTML = G.pieces.brick(drag.color); });
+  }
+  function inBoard(e) {
+    const r = $('.board').getBoundingClientRect();
+    return e.clientX > r.left - EDGE && e.clientX < r.right + EDGE && e.clientY > r.top - EDGE && e.clientY < r.bottom + EDGE;
+  }
   const far = (e, p) => Math.hypot(e.clientX - p.x, e.clientY - p.y) >= DRAG_START;
   function move(e) {
     if (tap && e.pointerId === tap.id && far(e, tap)) tap = null;
@@ -334,6 +352,7 @@
         document.body.appendChild(drag.ghost);
       }
     }
+    if (drag.sweep) return sweep(e);
     if (drag.ghost) drag.ghost.style.transform = `translate(${e.clientX}px,${e.clientY}px)`;
     if (T().key === 'brick') return mark(dropCell(e.clientX, e.clientY));
     /* 直接在台面上预演落点，松手才算数。 */
@@ -357,6 +376,7 @@
     const d = drag;
     end();
     if (!d.on) return;
+    if (d.sweep) { if (inBoard(e)) send({ op: 'fill', cells: d.sweep, brick: d.color }); return; }
     if (T().key === 'brick') {
       const to = dropCell(e.clientX, e.clientY);
       if (to !== null) send(d.from === null ? { op: 'place', cell: to, brick: d.color } : { op: 'swap', from: d.from, to });

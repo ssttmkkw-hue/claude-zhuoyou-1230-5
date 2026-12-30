@@ -208,3 +208,13 @@ dialog > * + * { margin-top: 10px; }
   .build:not(.lesson) > .editor, .build:not(.lesson) > .finish, .build:not(.lesson) > .seal { grid-column: 3; }
   .build:not(.lesson) .board { --s: max(196px, min(436px, 100dvh - 262px)); }
 }
+
+/* 揭晓：三件依次亮相，原景随后翻出，最后报分。只动透明度与位移，按钮一直可点 */
+.cheer { font: 700 18px/1.4 var(--serif); text-wrap: balance; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes turn { from { opacity: 0; transform: rotateY(80deg); } }
+  .unveil .result { --d: 0s; animation: rise .35s var(--d) backwards; } .unveil .result:nth-child(2) { --d: .5s; } .unveil .result:nth-child(3) { --d: 1s; }
+  .unveil .result figure:nth-child(2) { animation: turn .35s calc(var(--d) + .3s) backwards; } .unveil .result .edges { animation: rise .3s calc(var(--d) + .5s) backwards; }
+  .unveil .score tbody, .unveil .cheer { animation: rise .35s 1.7s backwards; }
+}
