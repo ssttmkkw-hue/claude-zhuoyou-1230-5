@@ -139,7 +139,7 @@ async function main() {
         await tap(`[data-drill=pick][data-n="${k % 2}"]`); assert.match(await text('.clue'), /(对了|不是，是).+(看.+：|三枚章里没有)/); assert.doesNotMatch(await text('#app'), /undefined|NaN|null/); assert.equal(await js(`document.querySelectorAll('.duo button:disabled').length`), 2); await layout('辨析作答', true); if (k < 2) await shot('drill' + k);
         await tap('[data-drill=next]'); await sleep(450);
       }
-      assert.match(await text('.lead'), /六题对了 \d 题/); await layout('辨析结果'); await shot('drill-end'); assert.equal(await js(`JSON.stringify(Object.entries(localStorage).filter(e=>!e[0].includes('prefs')))`), keep); await tap('[data-drill=make][data-n="1"]'); await sleep(100);
+      assert.match(await text('.lead'), /六题对了 \d 题/); await layout('辨析结果'); await shot('drill-end'); assert.equal(await js(`JSON.stringify(Object.entries(localStorage).filter(e=>!e[0].includes('prefs')))`), keep); await tap('[data-drill=make][data-n="1"]'); await sleep(450);
     };
     const twice = async sel => { const p = await at(sel); for (let k = 0; k < 3; k++) { await touch('touchStart', p); await touch('touchEnd'); } await sleep(450); };
     /* 用界面搭一件合法作品。 */
