@@ -13,7 +13,7 @@
   }
   const maker = () => (st.o.bot ? '电脑' : '朋友'), tool = () => TOOLS[st.o.tool].name;
   const work = () => G.pieces.html(st.o.tool, st.o.data);
-  const sight = i => '画面有' + st.wall[i].things.split(' ').join('、');
+  const sight = i => G.scenes.sight(st.wall[i]);
 
   function guessHTML() {
     return `<header class="bar"><button class="btn" data-act="home">首页</button><h1 tabindex="-1">猜一幅景</h1><button class="btn" data-act="help">规则</button></header>

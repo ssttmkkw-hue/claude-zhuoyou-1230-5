@@ -63,7 +63,7 @@ test('粗看会认错，细看很少认错', () => {
   };
   const quick = rate(0), sharp = rate(1);
   console.log(`第 ${g + 1} 组两台电脑互猜命中：粗看 ${(quick * 100).toFixed(0)}%，细看 ${(sharp * 100).toFixed(0)}%`);
-  assert.ok(quick > 0.55 && quick < 0.8); assert.ok(sharp >= 0.85 && sharp < 1);
+  assert.ok(quick > 0.6 && quick < 0.93 && quick < sharp); assert.ok(sharp >= 0.85 && sharp < 1);
   });
 });
 
@@ -104,24 +104,26 @@ test('对调看不见的信息，电脑的动作不变；换掉短名与编号�
 });
 
 test('同分抽签：同一签号结果固定，不同签号会换人', () => {
+  const old = by => ai.eyeOf(by, 0, 0);   // 旧的比对法没有第二眼，最容易撞上同分
   const blank = [[[2, 98], [30, 98], [60, 98], [98, 98]], []];   // 绳子全在下边，看上边的电脑什么也看不到
-  const picks = Array.from({ length: 40 }, (_, lot) => ai.rank(1, blank, wall, ai.eyeOf(1, 0), lot)[0].at);
-  assert.deepEqual(picks, Array.from({ length: 40 }, (_, lot) => ai.rank(1, blank, wall, ai.eyeOf(1, 0), lot)[0].at));
-  assert.ok(new Set(picks).size > 1); assert.equal(ai.explain(1, blank, wall, ai.eyeOf(1, 0), 0, 3).tie, true);
+  const picks = Array.from({ length: 40 }, (_, lot) => ai.rank(1, blank, wall, old(1), lot)[0].at);
+  assert.deepEqual(picks, Array.from({ length: 40 }, (_, lot) => ai.rank(1, blank, wall, old(1), lot)[0].at));
+  assert.ok(new Set(picks).size > 1); assert.equal(ai.explain(1, blank, wall, old(1), 0, 3).tie, true);
 });
 
 test('可解释的误判：看漏的地方说得清，数字对得上', () => {
   /* 甲只用一条绳圈出月亮，下边空白：看上边的乙认得，看下边的丙只能抽签。 */
   const moon = [[[68, 26], [72, 10], [88, 12], [86, 30]], []];
   assert.equal(top(1, moon, ai.eyeOf(1, 0)), 3);
-  assert.equal(ai.explain(1, moon, wall, ai.eyeOf(2, 0), 3, 5).tie, true);
+  assert.equal(ai.explain(1, moon, wall, ai.eyeOf(2, 0, 0), 3, 5).tie, true);
+  const again = ai.explain(1, moon, wall, ai.eyeOf(2, 0), 3, 5); assert.equal(again.second, 'faint'); assert.equal(again.hit, true);   // 新的会退一步看整幅
   /* 两台电脑互相认错的每一次，指出的那一格确实让错图占了便宜。 */
   let wrong = 0;
   for (const wall of walls) for (const [a, b] of [[1, 2], [2, 1]]) for (const tool of [0, 1, 2, 3]) wall.forEach((s, target) => {
     const x = ai.explain(tool, ai.craft({ seat: a, tool, target, level: 0 }, wall, 0), wall, ai.eyeOf(b, 0), target, 0);
     if (x.hit || x.tie) return;
     wrong++;
-    assert.equal(x.rival.at, target); assert.ok(x.top.score > x.rival.score); assert.ok(x.top.zones[x.zone] > x.rival.zones[x.zone]);
+    assert.equal(x.rival.at, target); assert.ok(x.scores[0] > x.scores[1]); if (x.second) return; assert.ok(x.top.zones[x.zone] > x.rival.zones[x.zone]);
     assert.ok(ai.eyeOf(b, 0).zones[x.zone] > 0, '不该拿没看的格子当理由');
   });
   assert.ok(wrong > 20);
@@ -213,7 +215,44 @@ test('混编对局：换墙后印章重挑，存档带着图墙，坏图墙不�
 
 test('教学用的例子成立：只有桥拱时上边的认不出，补上桥面两台都认出', () => {
   const arch = [[12, 74], [24, 44], [76, 44], [88, 74]], deck = [[8, 28], [36, 28], [64, 28], [92, 28]], r = dice(3);
-  assert.notEqual(top(1, [arch, []], ai.eyeOf(1, 0)), 0); assert.equal(top(1, [arch, []], ai.eyeOf(2, 0)), 0);
-  for (let k = 0; k < 50; k++) { const d = [arch, deck].map(c => c.map(p => p.map(v => Math.max(2, Math.min(98, Math.round(v + (r() - 0.5) * 10)))))); [1, 2].forEach(b => assert.equal(top(1, d, ai.eyeOf(b, 0)), 0)); }
+  assert.notEqual(top(1, [arch, []], ai.eyeOf(1, 0, 0)), 0); assert.equal(top(1, [arch, []], ai.eyeOf(2, 0, 0)), 0);
+  for (let k = 0; k < 50; k++) { const d = [arch, deck].map(c => c.map(p => p.map(v => Math.max(2, Math.min(98, Math.round(v + (r() - 0.5) * 10)))))); [1, 2].forEach(b => assert.equal(top(1, d, ai.eyeOf(b, 0, 0)), 0)); }
   assert.equal(top(0, drafts.of(wall[1], 0, wall)[0]), 1);
+});
+
+test('照着画却画偏、画大画小、手抖的作品：新比对法比旧的认得多；大小两只帆船认得出', () => {
+  /* 仿真真人：草案整体放大缩小两成五、挪开至多九、每点再抖五。这不是真人数据，只用来比新旧两种方法。 */
+  const human = (t, d, r) => {
+    const s = 1 + (r() - 0.5) * 0.5, dx = (r() - 0.5) * 18, dy = (r() - 0.5) * 18, pts = t === 1 ? d.flat() : d.filter(Boolean).map(i => [i.x, i.y]);
+    const [cx, cy] = [0, 1].map(k => pts.reduce((a, p) => a + p[k], 0) / pts.length), at = (x, y) => [cx + (x - cx) * s + dx + (r() - 0.5) * 10, cy + (y - cy) * s + dy + (r() - 0.5) * 10];
+    if (t === 1) return d.map(c => c.map(p => at(p[0], p[1]).map(v => Math.max(2, Math.min(98, Math.round(v)))).concat(p.slice(2))));
+    return d.reduce((w, it, i) => { if (!it) return w; const [x, y] = at(it.x, it.y); return TOOLS[t].edit(w, { op: 'put', i, x, y }).data || w; }, d);
+  };
+  for (const t of [1, 2, 3]) {
+    const r = dice(7), hits = [[0, 0], [0, 0]]; let n = 0;
+    walls.forEach(w => w.forEach((s, i) => drafts.of(s, t, w).forEach(d => { for (let k = 0; k < 3; k++) { const h = human(t, d, r); n += 2; [0, 1].forEach(level => [1, 2].forEach(by => [0, 1].forEach(brain => { if (top(t, h, ai.eyeOf(by, level, brain), w) === i) hits[level][brain]++; }))); } })));
+    console.log(`走样的${TOOLS[t].name}：` + ['粗看', '细看'].map((m, l) => `${m} ${hits[l].map(v => (v / n * 100).toFixed(0) + '%').join(' → ')}`).join('，'));
+    hits.forEach(([a, b]) => assert.ok(b > a));
+  }
+  const w = walls[1], boats = [[[[20, 60], [45, 12], [45, 60], [20, 60]], [[60, 62], [78, 38], [78, 62], [60, 62]]], [[[12, 62], [42, 10], [64, 62], [12, 62]], [[68, 66], [82, 40], [94, 66], [68, 66]]], [[[15, 58], [40, 20], [40, 58], [15, 58]], [[58, 58], [72, 34], [72, 58], [58, 58]]]];
+  boats.forEach(b => [1, 2].forEach(by => assert.equal(top(1, b, ai.eyeOf(by, 0), w), 2)));
+});
+
+test('比对法分代：旧存档与旧同题照旧法，新局用新法，坏值不采用', () => {
+  const s = start(5), old = clone(s); assert.equal(s.brain, ai.BRAIN); delete old.brain; assert.equal(rules.restore(JSON.stringify(old)).brain, 0);
+  assert.equal(rules.restore(JSON.stringify({ ...s, brain: 2 })), null); assert.equal(rules.view(s, 0).brain, 1);
+  ['store', 'daily'].forEach(f => require('../js/' + f + '.js')); const { daily } = globalThis.JG;
+  assert.equal(daily.setup('2026-12-31').brain, 0); assert.equal(daily.setup('2027-01-01').brain, 1);
+});
+
+test('作品展：同一件不重复上榜，说法与逐轮结果相符', () => {
+  require('../js/summary.js'); const seen = { clear: 0, lean: 0, puzzling: 0 };
+  for (let seed = 1; seed <= 12; seed++) {
+    let s = start(seed); const r = dice(seed);
+    for (let k = 0; k < 5; k++) { const goal = rules.targetsOf(s, k), t = rules.toolOf(0, k); s = bots(human(s, drafts.of(wall[goal[0]], t, wall)[seed % 2])); [1, 2].forEach(of => { s = act(s, { type: 'pick', of, at: r() < 0.6 ? goal[of] : (goal[of] + 1) % 9 }); }); s = act(bots(act(s, { type: 'lock' })), { type: 'next' }); }
+    const list = globalThis.JG.summary.awards(s, wall); assert.equal(new Set(list.map(w => `${w.round}.${w.seat}`)).size, list.length);
+    list.forEach(w => { seen[w.key]++; const read = rules.resultOf(s, w.round).read[w.seat]; assert.equal(w.read, read); assert.equal(w.target, rules.targetsOf(s, w.round)[w.seat]); assert.equal(w.data, s.rounds[w.round].works[w.seat]);
+      if (w.key === 'clear') assert.equal(read, 2); if (w.key === 'puzzling') assert.ok(read === 0 && w.at.every(a => a !== w.target)); if (w.key === 'lean') assert.ok(read > 0 && w.used >= 1 && w.used <= 3); });
+  }
+  assert.ok(seen.clear > 8 && seen.lean > 8);
 });

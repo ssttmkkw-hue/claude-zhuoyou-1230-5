@@ -21,6 +21,22 @@
   /* 每个采样点上最后画的是第几个图元，没画到为 -1。 */
   const raster = shapes => GRID.map(g => { let k = shapes.length - 1; while (k >= 0 && distance(shapes[k], g.x, g.y) > 0) k--; return k; });
   const borders = tint => GRID.filter((_, i) => (i % N + 1 < N && tint[i] !== tint[i + 1]) || (i + N < N * N && tint[i] !== tint[i + N]));
+  /* 轮廓每一点的走向：看近旁的轮廓点大致排成什么方向，归到 WAYS 档；拐角和碎点说不清走向，记 -1。 */
+  const WAYS = 8, WAY = Math.PI / WAYS, NEARBY = 6;
+  function ways(points) {
+    return points.map(p => {
+      let xx = 0, yy = 0, xy = 0;
+      for (const q of points) { const dx = q.x - p.x, dy = q.y - p.y; if (dx * dx + dy * dy <= NEARBY * NEARBY) { xx += dx * dx; yy += dy * dy; xy += dx * dy; } }
+      return Math.hypot(xx - yy, 2 * xy) < 0.5 * (xx + yy) || !(xx + yy) ? -1 : Math.round((Math.atan2(2 * xy, xx - yy) / 2 + Math.PI) / WAY) % WAYS;
+    });
+  }
+  /* 两个走向差多少：十来度以内当作同向，差到五十度就几乎不算描到。说不清走向的地方折中。 */
+  const FLAT = 12, CROSS = 50, OFF = 0.2, VAGUE = 0.7;
+  function along(angle, way) {
+    if (way < 0) return VAGUE;
+    let d = Math.abs(angle - way * WAY) % Math.PI; d = Math.min(d, Math.PI - d) * 180 / Math.PI;
+    return 1 - (1 - OFF) * Math.max(0, Math.min(1, (d - FLAT) / (CROSS - FLAT)));
+  }
   /* 占用份额：每个小格占全部面积的几成，只比形状与位置，不比总量。 */
   function shares(solid) {
     const out = Array(FINE * FINE).fill(0); let sum = 0;
@@ -46,8 +62,22 @@
       shares: shares(bold),
       things: scene.things.split(' ').map(t => STAMPS.indexOf(t))
     };
+    /* 认结构用的几样：各点离每种走向的轮廓多远，显著轮廓的走向，抹匀的占用份额。 */
+    f.paths = Array.from({ length: WAYS + 1 }, () => new Float32Array(GRID.length).fill(Infinity));
+    /* 只记够得着的地方，REACH 以外反正不算分。 */
+    ways(lines).forEach((w, k) => {
+      const to = f.paths[w + 1], p = lines[k], lo = v => Math.max(0, Math.floor((v - REACH) * N / 100)), hi = v => Math.min(N - 1, Math.ceil((v + REACH) * N / 100));
+      for (let r = lo(p.y); r <= hi(p.y); r++) for (let c = lo(p.x); c <= hi(p.x); c++) { const g = GRID[r * N + c], d = Math.hypot(p.x - g.x, p.y - g.y); if (d < to[r * N + c]) to[r * N + c] = d; }
+    });
+    f.ways = ways(f.outline);
+    f.soft = soften(f.shares);
     cache.set(scene, f);
     return f;
+  }
+  /* 积木摆偏一点不该算没摆：每格分一些给邻格，再比。 */
+  function soften(a) {
+    const at = (x, y) => a[Math.max(0, Math.min(FINE - 1, x)) + FINE * Math.max(0, Math.min(FINE - 1, y))], k = [0.25, 0.5, 0.25];
+    return a.map((_, i) => { let t = 0; k.forEach((u, dx) => k.forEach((v, dy) => { t += u * v * at(i % FINE + dx - 1, Math.floor(i / FINE) + dy - 1); })); return t; });
   }
 
   /* 一项比对：每条记录 [区, 得分 0–1, 分量]，汇成九区的得分与分量。 */
@@ -87,12 +117,45 @@
     return [tallyUp(share / 2, on), tallyUp(share / 2, f.outline.map(g => [g.z, close(nearest(lines, s => distance(s, g.x, g.y)), REACH)]))];
   }
 
+  /* 认结构：不光看线离轮廓近不近，还看走向合不合。斜的帆不会因为横穿几根竹子就得分。 */
+  function follow(lines, f, share) {
+    const on = [], segs = [];
+    lines.forEach(s => {
+      for (let i = 2; i < s.p.length; i += 2) {
+        const x0 = s.p[i - 2], y0 = s.p[i - 1], dx = s.p[i] - x0, dy = s.p[i + 1] - y0, len = Math.hypot(dx, dy), n = Math.ceil(len / 3), a = (Math.atan2(dy, dx) + Math.PI) % Math.PI;
+        if (!len) continue;
+        const fit = f.paths.map((_, w) => along(a, w - 1));
+        segs.push({ x0, y0, dx, dy, q: dx * dx + dy * dy, a, half: s.w / 2 });
+        for (let k = 0; k < n; k++) {
+          const x = x0 + dx * (k + 0.5) / n, y = y0 + dy * (k + 0.5) / n, at = indexAt(x, y);
+          on.push([zoneOf(x, y), f.paths.reduce((b, to, w) => Math.max(b, close(to[at], REACH) * fit[w]), 0)]);
+        }
+      }
+    });
+    const fits = segs.map(s => Array.from({ length: WAYS + 1 }, (_, w) => along(s.a, w - 1)));
+    return [tallyUp(share / 2, on), tallyUp(share / 2, f.outline.map((g, k) => [g.z, segs.reduce((b, s, j) => {
+      const t = Math.max(0, Math.min(1, ((g.x - s.x0) * s.dx + (g.y - s.y0) * s.dy) / s.q));
+      return Math.max(b, close(Math.max(0, Math.hypot(g.x - s.x0 - t * s.dx, g.y - s.y0 - t * s.dy) - s.half), REACH) * fits[j][f.ways[k] + 1]);
+    }, 0)]))];
+  }
+  const KEEN = {
+    cord: (d, f) => follow(TOOLS[1].shapes(d), f, 1),
+    stick: (d, f) => follow(TOOLS[2].shapes(d).filter(x => x.t === 'line'), f, 1 - DOT_SHARE).concat(COMPARE.stick(d, f).slice(2)),
+    block(d, f) {
+      COMPARE.block(d, f);
+      let a = melted.get(d); if (!a) melted.set(d, a = soften(filled.get(d)));
+      return [tallyUp(1, a.map((v, i) => { const w = (v + f.soft[i]) / 2; return [zoneOf((i % FINE + 0.5) * 100 / FINE, (Math.floor(i / FINE) + 0.5) * 100 / FINE), w ? Math.min(v, f.soft[i]) / w : 0, w]; }))];
+    }
+  };
+  const melted = new WeakMap();
+
   /* 逐点比对与眼光无关，同一件作品只算一次。作品数据从不就地修改，可以按对象缓存。 */
-  const seen = new WeakMap();
-  function tallies(key, data, scene, f) {
-    let m = seen.get(data);
-    if (!m) seen.set(data, m = new Map());
-    if (!m.has(scene)) m.set(scene, COMPARE[key](data, f));
+  const seen = [new WeakMap(), new WeakMap()];
+  function tallies(key, data, scene, f, keen) {
+    const how = keen && KEEN[key] ? 1 : 0;
+    let m = seen[how].get(data);
+    if (!m) seen[how].set(data, m = new Map());
+    if (!m.has(scene)) m.set(scene, (how ? KEEN : COMPARE)[key](data, f));
     return m.get(scene);
   }
 
@@ -105,7 +168,7 @@
       return { score: sum(shared) / sum([...new Set(data.concat(f.things))]), zones: null, shared, missing: f.things.filter(i => !data.includes(i)) };
     }
     const w = eye ? eye.zones : Array(9).fill(1), zones = nine();
-    tallies(key, data, scene, f).forEach(p => {
+    tallies(key, data, scene, f, eye && eye.keen).forEach(p => {
       const sum = p.all.reduce((t, v, z) => t + v * w[z], 0);
       if (sum) p.got.forEach((v, z) => { zones[z] += p.share * v * w[z] / sum; });
     });

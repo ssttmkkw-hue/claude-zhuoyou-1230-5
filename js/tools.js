@@ -97,7 +97,7 @@
         if (a.op === 'turn') {
           /* 带 to 是一次转到位（拖圆钮），带 by 是按钮一格一格转。 */
           if (a.to !== undefined) return isInt(a.to, 0, kind.turn || 1) && a.to % STEP === 0 ? { data: swapIn(d, a.i, settle(kind, it.x, it.y, a.to, it.s)) } : bad('input');
-          if (![STEP, -STEP, 90].includes(a.by)) return bad('input');
+          if (![STEP, -STEP, 45, 90].includes(a.by)) return bad('input');
           if (!kind.turn) return bad('round');
           return { data: swapIn(d, a.i, settle(kind, it.x, it.y, (it.r + a.by + kind.turn) % kind.turn, it.s)) };
         }
@@ -114,14 +114,17 @@
      弧线穿过每个绳点（向心 Catmull-Rom，间距悬殊也不打圈），画面与比对都用同一串短线。 */
   const isBent = c => !!(c[0] && c[0][2]);
   const spot = (c, k, x, y) => swapIn(c, k, k === 0 && isBent(c) ? [x, y, 1] : [x, y]);
+  /* 合拢：第四点正好落在第一点上，绳子围成一圈。 */
+  const isLoop = c => c.length === POINTS && c[0][0] === c[POINTS - 1][0] && c[0][1] === c[POINTS - 1][1];
   const BEND = 8;
   function curve(c) {
     const out = [], n = c.length, mix = (a, b, ta, tb, t) => (tb - ta < 1e-6 ? b : [0, 1].map(k => (a[k] * (tb - t) + b[k] * (t - ta)) / (tb - ta)));
     const mirror = (a, b) => [2 * a[0] - b[0], 2 * a[1] - b[1]], gap = (a, b) => Math.sqrt(Math.hypot(a[0] - b[0], a[1] - b[1]));
+    const loop = isLoop(c);   // 合拢的弯绳首尾也接得圆滑，不留尖角
     const put = p => out.push(...p.slice(0, 2).map(v => +Math.max(2, Math.min(98, v)).toFixed(1)));
     put(c[0]);
     for (let i = 1; i < n; i++) {
-      const b = c[i - 1], d = c[i], a = c[i - 2] || mirror(b, d), e = c[i + 1] || mirror(d, b), t1 = gap(a, b), t2 = t1 + gap(b, d), t3 = t2 + gap(d, e);
+      const b = c[i - 1], d = c[i], a = c[i - 2] || (loop ? c[n - 2] : mirror(b, d)), e = c[i + 1] || (loop ? c[1] : mirror(d, b)), t1 = gap(a, b), t2 = t1 + gap(b, d), t3 = t2 + gap(d, e);
       for (let k = 1; k <= BEND; k++) {
         const t = t1 + (t2 - t1) * k / BEND, p = mix(a, b, 0, t1, t), q = mix(b, d, t1, t2, t), r = mix(d, e, t2, t3, t);
         put(k === BEND ? d : mix(mix(p, q, 0, t2, t), mix(q, r, t1, t3, t), t1, t2, t));
@@ -173,7 +176,10 @@
         const p = [fit(a.x), fit(a.y)];
         /* 不带 p 是续一个点，带 p 是移动已有的点。 */
         if (a.p === undefined || a.p === null) return c.length < POINTS ? { data: swapIn(d, a.i, c.concat([p])) } : bad('full');
-        return isInt(a.p, 0, c.length) ? { data: swapIn(d, a.i, spot(c, a.p, p[0], p[1])) } : bad('input');
+        if (!isInt(a.p, 0, c.length)) return bad('input');
+        /* 带 both 时，合拢处的两个点一起动，圈不会散。 */
+        const ends = a.both && isLoop(c) && a.p % (POINTS - 1) === 0 ? [0, POINTS - 1] : [a.p];
+        return { data: swapIn(d, a.i, ends.reduce((o, k) => spot(o, k, p[0], p[1]), c)) };
       },
       shapes: d => d.map((c, i) => c.length > 1 && { t: 'line', c: ['#2f4a86', '#b4502f'][i], w: 3, p: isBent(c) ? curve(c) : c.flat() }).filter(Boolean)
     },
@@ -218,5 +224,5 @@
     return inside ? 0 : Math.max(0, best - (s.w || 0) / 2);
   }
 
-  G.tools = { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, isBent, formOf, partShape, distance };
+  G.tools = { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, isBent, isLoop, formOf, partShape, distance };
 })(globalThis);

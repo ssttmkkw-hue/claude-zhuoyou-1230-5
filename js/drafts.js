@@ -244,8 +244,9 @@
   }
 
   /* 同一份草案换个手势：挪一挪、换一格颜色或换一组章。
+     free 是第 12 轮起的放手画法：挪得更远，还会画大画小，同一题的样子更多；旧局与旧同题不用。
      roll 每次给一个 0–1 的数。只保证合法，认不认得出由电脑自己再看一遍。 */
-  function vary(scene, tool, data, wall, roll) {
+  function vary(scene, tool, data, wall, roll, free) {
     const pick = n => Math.floor(roll() * n), off = r => Math.round((roll() * 2 - 1) * r);
     if (tool === 0) {
       /* 只在一格里换成同样贴近原画的颜色：最多的颜色，或与平均色差得不多的次近色。 */
@@ -256,7 +257,12 @@
     }
     if (tool === 4) { const all = printsOf(scene, wall); return G.rng.shuffle(all[pick(all.length)], pick(1e6)).list; }
     /* 整件一起挪，再各自偏一点点：每次不同，但拼好的形状不散，也不少零件。 */
-    const dx = off(4), dy = off(4), fit = v => Math.max(2, Math.min(98, v));
+    const dx = off(free ? 7 : 4), dy = off(free ? 7 : 4), fit = v => Math.max(2, Math.min(98, v));
+    if (free) {
+      const size = 0.86 + roll() * 0.26, dots = tool === 1 ? data.flat() : data.filter(Boolean).map(p => [p.x, p.y]), mid = [0, 1].map(k => dots.reduce((t, p) => t + p[k], 0) / dots.length);
+      const grow = (v, k) => fit(Math.round(mid[k] + (v - mid[k]) * size));
+      data = tool === 1 ? data.map(c => c.map(p => [grow(p[0], 0), grow(p[1], 1)].concat(p.slice(2)))) : data.map(p => p && Object.assign({}, p, { x: grow(p.x, 0), y: grow(p.y, 1) }));
+    }
     if (tool === 1) {
       const moved = new Map();   // 重合的绳点一起动，围拢的形状不会散开
       const next = data.map(c => c.map(p => { const k = `${p[0]},${p[1]}`; if (!moved.has(k)) moved.set(k, [fit(p[0] + dx + off(2)), fit(p[1] + dy + off(2))]); return moved.get(k).slice(); }));

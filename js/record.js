@@ -35,7 +35,7 @@
   /* 练习没有电脑的猜测可查，揭晓时现算一遍，与界面上显示的是同一个结果。 */
   function seen(s, round, wall) {
     const tool = rules.toolOf(0, round, s.first), at = rules.targetsOf(s, round)[0];
-    return EYES.filter(by => G.ai.rank(tool, s.rounds[round].works[0], wall, G.ai.eyeOf(by, s.level), rules.lotOf(s, round, by))[0].at === at).length;
+    return EYES.filter(by => G.ai.rank(tool, s.rounds[round].works[0], wall, G.ai.eyeOf(by, s.level, s.brain), rules.lotOf(s, round, by))[0].at === at).length;
   }
   /* 揭晓或终局时调用。同一局同一轮只占一条，刷新、重看或练习里拿回再改都是改写原来那条。 */
   function note(s) {

@@ -229,6 +229,11 @@
   const TWINS = [[0, 1], [9, 10], [4, 15], [8, 16], [3, 11], [2, 13], [0, 12], [6, 10], [5, 14], [7, 9], [7, 17],
     [20, 21], [18, 22], [22, 10], [23, 0], [23, 12], [24, 9], [25, 5], [25, 17], [26, 11]], CLASH = [[6, 17]];
   const NEW_TWINS = [[27, 28], [27, 9], [28, 10], [29, 25], [29, 5], [30, 24], [31, 8], [31, 16], [32, 14], [33, 4], [34, 13], [34, 2], [35, 15], [35, 26]];
+  /* 画里最显眼、印章盒里却没有章的东西。只用来念画面，不参与电脑比对，也不改 things，免得盖章的规则跟着变。 */
+  const ALSO = { 麦田风车: '风车', 沙丘驼影: '骆驼', 水岸风车: '两座风车', 绿洲歇驼: '骆驼', 雨夜撑伞: '雨伞', 纸鸢越岭: '纸鸢', 气球越岭: '热气球', 列车过桥: '列车', 院中雪人: '雪人', 窗外竹影: '窗', 鲸游晴海: '鲸',
+    屋脊花猫: '花猫', 屋脊夜枭: '猫头鹰', 竹影锦鲤: '锦鲤', 冰原企鹅: '企鹅', 沙滩海龟: '海龟', 雪林小鹿: '小鹿', 麦地白兔: '白兔', 雁过秋山: '雁群', 水乡白鹭: '白鹭' };
+  ALL.forEach(s => { s.also = ALSO[s.key] || ''; });
+  const sight = s => '画面有' + (s.also ? [s.also] : []).concat(s.things.split(' ')).join('、');
   const side = i => Math.floor(i / 9);
   function deal(seed, from = GROUPS.length) {
     let st = seed >>> 0;
@@ -269,5 +274,5 @@
   const svg = s => draw(shapes(s), 'scene');
 
   G.shape = { rect, circle, poly, line, arc, draw };
-  G.scenes = { COLORS, groups: GROUPS, CODES, MIXED, TWINS: TWINS.concat(NEW_TWINS), CLASH, ALL, deal, wallOf, idAt, spotOf, shapes, svg };
+  G.scenes = { COLORS, groups: GROUPS, CODES, MIXED, TWINS: TWINS.concat(NEW_TWINS), CLASH, ALL, deal, wallOf, idAt, spotOf, shapes, sight, svg };
 })(globalThis);

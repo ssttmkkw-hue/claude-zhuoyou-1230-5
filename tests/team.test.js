@@ -18,7 +18,7 @@ test('合作总账：一条命中只算一次，满分按轮数，星级卡在�
   const [a, b] = rules.GOALS[3][1];
   const at = n => rules.team(played([6, 6, n - 12], { level: 1 }));
   assert.deepEqual([at(a).stars, at(a).need], [1, b - a]); assert.equal(a - 1 >= 12 ? at(a - 1).stars : 0, 0);
-  assert.deepEqual(rules.team(played([6, 6, 6], { mode: 'trio', level: 1 })).goals, rules.GOALS[3][0]);   // 三人同机没有电脑
+  assert.deepEqual(rules.team(played([6, 6, 6], { mode: 'trio', level: 1 })).goals, rules.GOALS[3][2]);   // 三人同机没有电脑
   for (const len of [3, 5]) for (const g of rules.GOALS[len]) assert.ok(g[0] < g[1] && g[1] < g[2] && g[2] < len * 6);
 });
 

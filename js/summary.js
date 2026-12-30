@@ -30,5 +30,25 @@
     out.blind = Object.keys(blind).map(k => ({ seat: +k, count: blind[k] })).sort((a, b) => b.count - a.count || a.seat - b.seat);
     return out;
   }
-  G.summary = { of };
+  /* 终局的作品展：从整局作品里各挑一件。同一件只上一次榜，凑不齐就少摆。
+     最传神：两席都认出，且整幅看最不会认错。最省料：有人认出，用的零件最少（彩砖与印章件数固定，不比）。
+     最像别的：没人认出，两席还看成同一幅的优先。 */
+  function pieces(tool, data) { return tool === 1 ? data.filter(c => c.length).length : tool === 2 || tool === 3 ? data.filter(Boolean).length : null; }
+  function awards(s, wall) {
+    const all = s.rounds.flatMap((now, round) => {
+      const r = rules.resultOf(s, round), targets = rules.targetsOf(s, round);
+      return r ? now.works.map((data, seat) => {
+        const tool = rules.toolOf(seat, round, s.first), list = G.ai.rank(tool, data, wall), own = list.find(x => x.at === targets[seat]).score, best = list.find(x => x.at !== targets[seat]).score;
+        const at = r.edges.filter(e => e.of === seat).map(e => e.at);
+        return { round, seat, tool, data, target: targets[seat], read: r.read[seat], gap: own - best, used: pieces(tool, data), at, same: at.every(x => x === at[0]) };
+      }) : [];
+    });
+    const out = [], take = (key, list) => { const w = list.find(x => !out.some(o => o.round === x.round && o.seat === x.seat)); if (w) out.push(Object.assign({ key }, w)); };
+    const by = (test, order) => all.filter(test).sort((a, b) => order(a, b) || a.round - b.round || a.seat - b.seat);
+    take('clear', by(w => w.read === 2, (a, b) => b.gap - a.gap));
+    take('lean', by(w => w.read && w.used !== null && w.used <= (w.tool === 1 ? 1 : 3), (a, b) => a.used - b.used || b.read - a.read || b.gap - a.gap));
+    take('puzzling', by(w => !w.read, (a, b) => b.same - a.same || a.gap - b.gap));
+    return out;
+  }
+  G.summary = { of, awards };
 })(globalThis);

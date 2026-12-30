@@ -16,7 +16,8 @@
     ctx = next;
     st = { step: 'build', draft: TOOLS[CORD].empty(), history: [], fixing: false, pick: null, note: '', slips: 0 };
   }
-  const readings = () => READERS.map(by => { const eye = G.ai.eyeOf(by, 0); return { by, eye, tool: CORD, x: G.ai.explain(CORD, st.draft, wall, eye, MINE, by) }; });
+  /* 教学里的两台电脑用旧的比对法，只认自己那三格，好让“少了哪头的线索”一眼看懂；数分那一页说明正式对局里会多看一眼。 */
+  const readings = () => READERS.map(by => { const eye = G.ai.eyeOf(by, 0, 0); return { by, eye, tool: CORD, x: G.ai.explain(CORD, st.draft, wall, eye, MINE, by) }; });
   const theirs = () => G.drafts.of(wall[THEIRS], BRICK, wall)[0];
   /* 猜错时指出所选那幅最对不上的一格。 */
   function mismatch(at) {
@@ -69,7 +70,7 @@
     return `${top(3, '猜一幅景')}
       <p class="tip" aria-live="polite"></p>
       <div class="pair match"><div class="look">${G.pieces.html(BRICK, theirs())}</div><div class="look" id="chosen"></div></div>
-      <div class="wallgrid picks" role="group" aria-label="九幅候选">${wall.map((s, i) => `<button class="card" data-lesson="pick" data-n="${i}" aria-label="${coord(i)} ${s.name}，画面有${s.things.split(' ').join('、')}">${G.scenes.svg(s)}<span class="cap"><b>${coord(i)}</b>${s.name}</span></button>`).join('')}</div>
+      <div class="wallgrid picks" role="group" aria-label="九幅候选">${wall.map((s, i) => `<button class="card" data-lesson="pick" data-n="${i}" aria-label="${coord(i)} ${s.name}，${G.scenes.sight(s)}">${G.scenes.svg(s)}<span class="cap"><b>${coord(i)}</b>${s.name}</span></button>`).join('')}</div>
       <button class="btn main" data-lesson="answer"></button>`;
   }
   function patchGuess() {
@@ -86,7 +87,7 @@
     return `${top(4, '数一数分')}
       <p class="lead">猜中一次，猜的人和造的人各得 1 分。</p>
       <div class="result"><ul class="edges">${rows.map(e => `<li class="${e.hit ? 'hit' : 'miss'}"><b aria-hidden="true">${e.hit ? '✓' : '✗'}</b><span>${ctx.name(e.by)}${e.hit ? '认出' : '没认出'}${ctx.name(e.of)}的${wall[[MINE, THEIRS][e.of]].name}</span><em>${e.hit ? `${ctx.name(e.by)}、${ctx.name(e.of)}各 +1` : '不得分'}</em></li>`).join('')}</ul><p><b>这几次你得 ${r.total[0]} 分。</b>${st.slips ? '正式对局里每件只能猜一次，猜错不得分。' : ''}</p></div>
-      <ul class="help"><li>正式对局每轮还要猜第三个人的作品，一轮最多 4 分。</li><li>共五轮，每轮换一种材料：彩砖、长绳、棍石、积木、印章。</li><li>几个人可能抽到同一个坐标，不要用排除法。</li></ul>
+      <ul class="help"><li>正式对局每轮还要猜第三个人的作品，一轮最多 4 分。</li><li>共五轮，每轮换一种材料：彩砖、长绳、棍石、积木、印章。</li><li>正式对局里，电脑拿不准时会退一步看整幅再定。</li><li>几个人可能抽到同一个坐标，不要用排除法。</li></ul>
       <div class="stack foot"><button class="btn main" data-lesson="play">开始第一局</button><button class="btn" data-act="home">回首页</button></div>`;
   }
 

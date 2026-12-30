@@ -15,15 +15,28 @@
     things: t => (SKY.includes(t) ? sky : land) || (mid ? 0.2 : 0.01)
   }));
   const LOOKS = { high: eye('high', '看上边', 0, 1, 0), low: eye('low', '看下边', 2, 0, 1) };
+  /* 脑子有两代。旧的只比远近，留给第 12 轮以前的存档和同题，免得揭晓过的结果说不通。
+     新的会认线的走向；前几名咬得太紧，或自己那几格几乎没东西可认时，退一步看整幅再定。 */
+  const BRAIN = 1, CLOSE = 0.005, FAINT = 0.3;
+  const WHOLE = { keen: 1, zones: Array(9).fill(1), things: () => 1 };
+  const KEEN = Object.fromEntries(Object.entries(LOOKS).map(([k, list]) => [k, list.map(e => Object.assign({ keen: 1 }, e))]));
   const LEVELS = ['粗看', '细看'];
   /* 乙看上边，丙看下边；甲总是真人。 */
-  const eyeOf = (seat, level) => LOOKS[seat === 1 ? 'high' : 'low'][level];
+  const eyeOf = (seat, level, brain = BRAIN) => (brain ? KEEN : LOOKS)[seat === 1 ? 'high' : 'low'][level];
 
   /* 图墙按相似度排好。同分用签号打乱，签号固定则结果固定。 */
   function rank(tool, data, wall, eye, lot = 0) {
     const order = G.rng.shuffle(wall.map((_, i) => i), lot).list;
-    return wall.map((scene, at) => Object.assign({ at }, compare(tool, data, scene, eye)))
-      .sort((a, b) => (Math.abs(a.score - b.score) > TIE ? b.score - a.score : order.indexOf(a.at) - order.indexOf(b.at)));
+    const sort = list => list.sort((a, b) => (Math.abs(a.score - b.score) > TIE ? b.score - a.score : order.indexOf(a.at) - order.indexOf(b.at)));
+    const list = sort(wall.map((scene, at) => Object.assign({ at }, compare(tool, data, scene, eye))));
+    if (!eye || !eye.keen || eye === WHOLE) return list;
+    /* 印章只在完全分不出时才看第二眼：它的分数是一格一格跳的，没有“咬得紧”。 */
+    const stamp = !list[0].zones, faint = !stamp && list[0].score < FAINT, torn = list.filter(x => faint || list[0].score - x.score < (stamp ? TIE : CLOSE));
+    if (torn.length < 2) return list;
+    const again = sort(torn.map(x => Object.assign({ at: x.at }, compare(tool, data, wall[x.at], WHOLE))));
+    const head = again.map(w => Object.assign({}, list.find(x => x.at === w.at), { whole: w }));
+    head[0].second = faint ? 'faint' : 'close';
+    return head.concat(list.filter(x => !torn.includes(x)));
   }
   /* 把握 = 与目标的相似度 − 与最像的干扰图的相似度。 */
   function margin(tool, data, wall, eye, target) {
@@ -31,22 +44,23 @@
     return r[target] - Math.max(...r.filter((_, i) => i !== target));
   }
   const TRIES = 6, KEEP = [0.7, 0.7, 0.7, 0.7, 0.45];   // 印章的好组合少，放宽些才有变化
+  const FREE = [0.7, 0.5, 0.5, 0.5, 0.45];
   /* 造景给人看，也给另一台电脑看，所以按整幅画的把握来挑，不用自己那双偏心的眼睛。
      先从两种草案里挑把握大的，把握相近就由签号定；再换几次手势，只收下把握没掉太多的。都不行就照原草案交。 */
   function craft(view, wall, lot) {
-    const { tool, target } = view, scene = wall[target], keep = KEEP[tool];
+    const { tool, target } = view, scene = wall[target], free = view.brain !== 0, keep = free ? FREE[tool] : KEEP[tool];
     let st = lot >>> 0;
     const roll = () => { const r = G.rng.next(st); st = r.state; return r.value; };
-    const sure = d => margin(tool, d, wall, undefined, target);
+    const sure = d => margin(tool, d, wall, free ? WHOLE : undefined, target);
     const plans = G.drafts.of(scene, tool, wall).map(data => ({ data, gap: sure(data) })).sort((a, b) => b.gap - a.gap);
     const best = plans[0].gap, near = plans.filter((p, i) => !i || p.gap >= best * keep), base = near[Math.floor(roll() * near.length)], was = JSON.stringify(base.data);
     for (let k = 0; k < TRIES; k++) {
-      const d = G.drafts.vary(scene, tool, base.data, wall, roll);
+      const d = G.drafts.vary(scene, tool, base.data, wall, roll, free);
       if (G.tools.TOOLS[tool].sealed(d) && JSON.stringify(d) !== was && sure(d) >= best * keep) return d;
     }
     return base.data;
   }
-  const guess = (view, wall, lot) => view.works.map(w => (w.seat === view.seat ? null : rank(w.tool, w.data, wall, eyeOf(view.seat, view.level), lot + w.seat)[0].at));
+  const guess = (view, wall, lot) => view.works.map(w => (w.seat === view.seat ? null : rank(w.tool, w.data, wall, eyeOf(view.seat, view.level, view.brain), lot + w.seat)[0].at));
 
   /* 轮到电脑时该做的一个动作，交给裁判裁定。 */
   function move(view, wall, lot) {
@@ -55,13 +69,15 @@
     return of < 0 ? { type: 'lock' } : { type: 'pick', of, at: want[of] };
   }
 
-  /* 揭晓后复述当时的比对：认成了哪幅，与目标各多像，差在哪一区。 */
+  /* 揭晓后复述当时的比对：认成了哪幅，与目标各多像，差在哪一区。看过第二眼的，就按整幅的分数来说。 */
   function explain(tool, data, wall, eye, target, lot) {
-    const list = rank(tool, data, wall, eye, lot), top = list[0], goal = list.find(x => x.at === target);
+    const list = rank(tool, data, wall, eye, lot), top = list[0], second = top.second || null, goal = list.find(x => x.at === target);
     const rival = top.at === target ? list[1] : goal;       // 认对时和第二名比，认错时和目标比
+    /* 目标第一眼就落选时，它没有整幅的分数，仍拿第一眼的分数比。 */
+    const [a, b] = second && rival.whole ? [top.whole, rival.whole] : [top, rival], next = second ? list[1].whole : list[1];
     let zone = null;
-    if (top.zones) { const d = top.zones.map((v, z) => v - rival.zones[z]); zone = d.indexOf(Math.max(...d)); }
-    return { list, top, rival, hit: top.at === target, zone, tie: Math.abs(top.score - list[1].score) <= TIE };
+    if (a.zones) { const d = a.zones.map((v, z) => v - b.zones[z]); zone = d.indexOf(Math.max(...d)); }
+    return { list, top, rival, second, scores: [a.score, b.score], hit: top.at === target, zone, tie: Math.abs((second ? top.whole : top).score - next.score) <= TIE };
   }
-  G.ai = { LEVELS, eyeOf, rank, craft, guess, move, explain };
+  G.ai = { BRAIN, LEVELS, eyeOf, rank, craft, guess, move, explain };
 })(globalThis);

@@ -342,3 +342,15 @@ test('彩砖一笔划过：只填空格，算一步，越界拒绝，全是满�
   assert.deepEqual(f(d, [0, 1, 2]).data, [2, 5, 2, null, null, null, null, null, null]); assert.equal(f(d, [1]).error, 'same');
   [[[9]], [[0], 6], ['0'], [null]].forEach(a => assert.equal(f(d, ...a).error, 'input'));
 });
+
+test('合拢的绳：第四点落在起点上，合拢处带 both 一起动，不带就拆开；弯着合拢首尾圆滑；四十五度旋转', () => {
+  const t = tools.TOOLS[1], put = (d, x, y, o = {}) => t.edit(d, { op: 'put', i: 0, x, y, ...o }).data;
+  let d = [[20, 70], [50, 20], [80, 70], [20, 70]].reduce((w, p) => put(w, ...p), t.empty());
+  assert.ok(tools.isLoop(d[0])); assert.ok(t.sealed(d));
+  let m = put(d, 30, 80, { p: 3, both: true }); assert.deepEqual([m[0][0], m[0][3]], [[30, 80], [30, 80]]); m = put(d, 30, 80, { p: 0, both: true }); assert.ok(tools.isLoop(m[0]));
+  m = put(d, 30, 80, { p: 1, both: true }); assert.deepEqual(m[0], [[20, 70], [30, 80], [80, 70], [20, 70]]); assert.ok(!tools.isLoop(put(d, 30, 80, { p: 3 })[0]));
+  const bent = t.edit(d, { op: 'bend', i: 0 }).data; assert.ok(tools.isLoop(bent[0])); assert.deepEqual(put(bent, 30, 80, { p: 3, both: true })[0][0], [30, 80, 1]);
+  const p = t.shapes(bent)[0].p, n = p.length, a = [p[2] - p[0], p[3] - p[1]], b = [p[n - 2] - p[n - 4], p[n - 1] - p[n - 3]], turn = Math.acos((a[0] * b[0] + a[1] * b[1]) / Math.hypot(...a) / Math.hypot(...b)) * 180 / Math.PI;
+  assert.ok(turn < 55, '接口转了 ' + turn + ' 度');
+  const s = tools.TOOLS[3]; let q = s.edit(s.empty(), { op: 'put', i: 2, x: 50, y: 50 }).data; q = s.edit(q, { op: 'turn', i: 2, by: 45 }).data; assert.equal(q[2].r, 45); q = s.edit(q, { op: 'turn', i: 2, by: 45 }).data; assert.equal(q[2].r, 0);
+});

@@ -3,15 +3,16 @@
 (function (root) {
   'use strict';
   const G = (root.JG = root.JG || {});
-  const { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, isBent, formOf, partShape, distance } = G.tools;
+  const { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, isBent, isLoop, formOf, partShape, distance } = G.tools;
   const { draw } = G.shape;
   const DRAG_START = 9;     // 手指移动超过这个距离才算拖拽
   const FINGER = 20;        // 选取细小零件时放宽的像素
   const KNOB = 14, KNOB_REACH = 22;   // 旋转圆钮离零件边多远；按住它放宽到多少像素
   const EDGE = 16;          // 拖出台面多少像素算取消
 
-  let ctx = null;           // { el, tool, draft(), canUndo(), edit(op) → 错误名或 null, toast(text) }，教学另有 cord、ghost()
+  let ctx = null;           // { el, tool, draft(), canUndo(), edit(op) → 错误名或 null, toast(text) }，可选 hint(text) 报长绳正处在哪一步；教学另有 cord、ghost()
   let sel = null;           // 彩砖：0–5 或 'erase'；长绳：{ i, p }；棍石与积木：零件序号
+  let fixing = false;       // 长绳：绳点没放满时，点按是改旧点还是放新点
   let armed = false;        // 棍石：托盘里拿着这一种，点空处接着放下一件
   let short = false;        // 棍石：接下来放的木棍是不是短棍
   let told = false;         // “选中后点空处是移动”只提示一次
@@ -35,7 +36,7 @@
     end();
     ctx = next;
     const k = T().key;
-    armed = told = short = false; held = null;
+    armed = told = short = fixing = false; held = null;
     sel = k === 'cord' ? { i: ctx.cord || 0, p: null } : null;
     const btn = (act, text, name) => `<button class="btn" data-ed="${act}"${name ? ` aria-label="${name}"` : ''}>${text}</button>`;
     const canvas = tip => `<div class="board canvas" tabindex="0" role="group" aria-label="造景台。${tip}"></div>`;
@@ -47,12 +48,12 @@
     } else if (k === 'cord') {
       ctx.el.innerHTML = `${canvas('回车放点，空格换点，方向键移动选中的点')}
         <div class="palette two" role="group" aria-label="绳子">${CORD_NAMES.map((n, i) => `<button class="swatch cord k${i}" data-tray="${i}"><i></i>${n}<small></small></button>`).join('')}</div>
-        <div class="row four tools">${btn('bend', '拉弯')}${btn('take', '收绳')}${undo}</div>`;
+        <div class="row five tools">${btn('fix', '改点')}${btn('bend', '拉弯')}${btn('take', '收绳')}${undo}</div>`;
     } else if (loose()) {
       const stick = k === 'stick', groups = stick ? [0, SHORT, 4] : T().kinds.map((_, i) => i), form = i => (i === SHORT ? T().kinds[0].short : T().kinds[i]);
       ctx.el.innerHTML = `${canvas('回车放下零件，空格换选零件，方向键移动')}
         <div class="palette ${stick ? 'three sticks' : 'six'}" role="group" aria-label="${T().name}">${groups.map(i => tray(i, icon(form(i)) + (stick ? `<span>${form(i).name}<small></small></span>` : ''), form(i).name)).join('')}${stick ? btn('size', '改短') : ''}</div>
-        <div class="row hexa tools">${btn('left', '左转', '向左转 15 度')}${btn('right', '右转', '向右转 15 度')}${btn('quarter', '90°', '转 90 度')}${btn('take', '收回')}${undo}</div>`;
+        <div class="row hexa tools">${btn('left', '左转', '向左转 15 度')}${btn('right', '右转', '向右转 15 度')}${btn('eighth', '45°', '向右转 45 度')}${btn('take', '收回')}${undo}</div>`;
     } else {
       ctx.el.innerHTML = `<div class="slots"></div>
         <div class="palette stamps" role="group" aria-label="印章，选三枚">${TRAY.map(i => `<button class="swatch stamp" data-stamp="${i}">${G.stamps.svg(i)}<span>${STAMPS[i]}</span></button>`).join('')}</div>
@@ -86,6 +87,7 @@
         d.forEach((c, i) => { $(`[data-tray="${i}"] small`).textContent = `${c.length}/${POINTS} 点`; });
         $('[data-ed="take"]').disabled = !d[sel.i].length;
         const b = $('[data-ed="bend"]'); b.disabled = d[sel.i].length < 3; b.textContent = isBent(d[sel.i]) ? '拉直' : '拉弯'; b.setAttribute('aria-label', `把${CORD_NAMES[sel.i]}${b.textContent}`);
+        cordState(d[sel.i]);
       } else {
         const on = sel !== null && d[sel];
         press('[data-tray]', e => sel !== null && (k === 'stick' ? groupOf(sel, d[sel]) : sel) === +e.dataset.tray);
@@ -96,11 +98,21 @@
         });
         $('[data-ed="take"]').disabled = !on;
         if (k === 'stick') { const b = $('[data-ed="size"]'), long = !(on && on.s); b.disabled = !on || sel > 3; b.textContent = long ? '改短' : '改长'; b.setAttribute('aria-label', `把选中的木棍${b.textContent}`); }
-        $('[data-ed="quarter"]').disabled = !on || T().kinds[sel].turn < 180;
-        $('[data-ed="left"]').disabled = $('[data-ed="right"]').disabled = !on || !T().kinds[sel].turn;
+        $('[data-ed="eighth"]').disabled = $('[data-ed="left"]').disabled = $('[data-ed="right"]').disabled = !on || !T().kinds[sel].turn;
       }
     }
     ctx.changed();
+  }
+
+  /* 长绳两种状态：放点时点哪都是放新点，改点时先选圆点再点落处。放满四点后只剩改点。按钮与提示说清现在是哪一种。 */
+  const adding = c => c.length < POINTS && !fixing;
+  function cordState(c) {
+    const n = c.length, full = n === POINTS, b = $('[data-ed="fix"]'), name = sel.p !== null && (isLoop(c) && sel.p % 3 === 0 ? '合拢处' : `第 ${sel.p + 1} 点`);
+    if (!n) fixing = false;
+    b.textContent = full ? (sel.p === null ? '改点' : '不选了') : fixing ? '接着放' : '改点';
+    b.disabled = !n || (full && sel.p === null);
+    b.setAttribute('aria-pressed', String(!full && fixing));
+    if (ctx.hint) ctx.hint(name ? `选中${name}，点空处移过去` : full ? '点一个圆点选中，或直接拖' : fixing ? '改点：先选一个圆点' : n === POINTS - 1 ? '还差 1 点，点起点能合拢' : n ? `放点：还差 ${POINTS - n} 点` : '放点：点四下成一条绳');
   }
 
   /* 选中的零件旁边有个圆钮，按住绕着零件转。先放上方，出了台面就换别的方向；圆饼和石子不用转，没有。 */
@@ -126,9 +138,11 @@
     const list = T().shapes(d);
     if (T().key === 'cord') {
       d.forEach((c, i) => c.forEach(([x, y], p) => {
-        const mine = i === sel.i;
+        const mine = i === sel.i, loop = isLoop(c);
+        if (loop && p === POINTS - 1) return;   // 与第一点重合，只画一个
+        if (mine && p === 0 && c.length === POINTS - 1 && adding(c)) extra += `<circle class="shut" cx="${x}" cy="${y}" r="6.6"/>`;
         extra += `<circle class="knot k${i}${mine ? ' mine' : ''}${mine && p === sel.p ? ' sel' : ''}" cx="${x}" cy="${y}" r="${mine ? 4.2 : 2}"/>` +
-          (mine ? `<text class="num" x="${x}" y="${y + 1.9}">${p + 1}</text>` : '');
+          (mine ? `<text class="num" x="${x}" y="${y + 1.9}">${loop && !p ? '合' : p + 1}</text>` : '');
       }));
     } else if (sel !== null && d[sel]) {
       const s = partShape(T().kinds[sel], d[sel]);
@@ -173,7 +187,7 @@
   }
   function pickTray(id) {
     const d = ctx.draft();
-    if (T().key === 'cord') sel = { i: id, p: null };
+    if (T().key === 'cord') { sel = { i: id, p: null }; fixing = false; }
     else if (T().key === 'stick') {
       const base = id % SHORT, free = d.findIndex((it, i) => i >= base && i < base + 4 && !it);
       if (free < 0) { ctx.toast(base ? '石子用完了，点台面上的来移动' : '四根木棍都用上了，选中一根可以改长短'); return false; }
@@ -186,12 +200,20 @@
   function tapCanvas(x, y) {
     const pt = point(x, y);
     if (T().key === 'cord') {
-      const h = hitKnot(pt);
+      const h = hitKnot(pt), c = ctx.draft()[sel.i];
+      if (h && adding(c)) {
+        /* 正在放点：点起点是合拢，点别的旧点什么也不做，免得悄悄从放点变成移点。 */
+        if (h.p === 0 && c.length === POINTS - 1) return send({ op: 'put', i: sel.i, x: h.x, y: h.y });
+        return ctx.toast(h.p === 0 && c.length === 2 ? '再放一个点，才能点起点合拢' : '这里已有绳点。要改它就拖动，或先按“改点”');
+      }
       if (h) { sel.p = sel.p === h.p ? null : h.p; return patch(); }
+      if (sel.p === null && c.length && c.length < POINTS && fixing) return ctx.toast('先选一个圆点，或按“接着放”');
       /* 点到另一条绳，就切过去。 */
       const other = 1 - sel.i, s = T().shapes(ctx.draft().map((c, i) => (i === other ? c : [])))[0];
       if (sel.p === null && ctx.draft()[sel.i].length === POINTS && s && distance(s, pt.x, pt.y) <= near(pt)) { sel = { i: other, p: null }; return patch(); }
-      return send({ op: 'put', i: sel.i, p: sel.p, x: pt.x, y: pt.y });
+      /* 移完就放开，下一次点按不会接着挪它。 */
+      const p = adding(c) ? null : sel.p; sel.p = null;   // 键盘可能留着选中的点，放点时不理它
+      return send({ op: 'put', i: sel.i, p, both: p !== null, x: pt.x, y: pt.y }) && patch();
     }
     if (sel !== null && !ctx.draft()[sel]) return send({ op: 'put', i: sel, x: pt.x, y: pt.y });
     const hits = hitParts(pt), g = armed ? null : knob(ctx.draft());
@@ -228,9 +250,10 @@
     else if (ed === 'clear') { if (!send({ op: 'clear' })) ctx.toast('已清空，可以撤销'); }
     else if (ed === 'erase') { sel = sel === 'erase' ? null : 'erase'; patch(); }
     else if (ed === 'take') { if (T().key === 'cord') sel.p = null; send({ op: 'take', i: T().key === 'cord' ? sel.i : sel }); }
+    else if (ed === 'fix') { if (ctx.draft()[sel.i].length < POINTS) fixing = !fixing; sel.p = null; patch(); }
     else if (ed === 'bend') send({ op: 'bend', i: sel.i });
     else if (ed === 'size') { short = !ctx.draft()[sel].s; send({ op: 'size', i: sel }); }   // 接着放的木棍也跟着用这个长短
-    else if (ed) send({ op: 'turn', i: sel, by: { left: -STEP, right: STEP, quarter: 90 }[ed] });
+    else if (ed) send({ op: 'turn', i: sel, by: { left: -STEP, right: STEP, eighth: 45 }[ed] });
     return true;
   }
 
@@ -263,7 +286,7 @@
     }
     if (!at) return;
     const x = cord ? at[0] : at.x, y = cord ? at[1] : at.y, step = e.shiftKey ? 1 : 4;
-    send({ op: 'put', i: cord ? sel.i : sel, p: cord ? sel.p : undefined, x: x + move[0] * step, y: y + move[1] * step });
+    send({ op: 'put', i: cord ? sel.i : sel, p: cord ? sel.p : undefined, both: cord, x: x + move[0] * step, y: y + move[1] * step });
   }
 
   /* ---------- 拖拽 ---------- */
@@ -374,9 +397,19 @@
       return paint(r.data || ctx.draft());
     }
     drag.op = pt.out ? null : { op: 'put', i: drag.i, p: drag.p, x: pt.x + drag.dx, y: pt.y + drag.dy };
+    if (drag.op && T().key === 'cord') shut(drag.op);
     if (drag.ghost) drag.ghost.hidden = !pt.out;
     const r = drag.op && T().edit(ctx.draft(), sized(drag.op));
     paint(r && r.data ? r.data : ctx.draft());
+  }
+  /* 首尾两点拖到一起就吸住合拢；已经合拢的圈，合拢处一起动。 */
+  const SNAP = 5;
+  function shut(op) {
+    const c = ctx.draft()[op.i], last = POINTS - 1, p = op.p === null ? c.length : op.p;
+    op.both = op.p !== null;
+    if (isLoop(c) || p % last || c.length < last || (p === 0 && c.length < POINTS)) return;
+    const [x, y] = c[last - p];
+    if (Math.hypot(op.x - x, op.y - y) <= SNAP) { op.x = x; op.y = y; }
   }
   function up(e) {
     if (tap && e.pointerId === tap.id) { end(); return tapCanvas(e.clientX, e.clientY); }

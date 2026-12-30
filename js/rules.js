@@ -15,10 +15,11 @@
   const PLAYERS = { solo: 1, versus: 3, duo: 3, trio: 3 };
   const HUMANS = { solo: 1, versus: 1, duo: 2, trio: 3 };
   const LEVELS = 2;           // 电脑的眼力档位
+  const BRAINS = 2;           // 电脑比对方法的代数，见 ai.js；开局时定下，旧局照旧法走完
   const LIMITS = [0, 60, 120, 180];   // 多人同机每件造景限时几秒，0 是不限。裁判只记约定，计时归界面
-  /* 合作时拿一、二、三颗星要猜中几次，按轮数和眼力分。由 tests/goals.js 模拟得来，改了草案或场景就重算：
-     猜对六成的人约一半能拿到一颗，七成五的人约一半拿两颗，九成的人才常拿三颗。三人同机没有电脑，一律按粗看算。 */
-  const GOALS = { 5: [[20, 22, 25], [23, 25, 27]], 3: [[12, 14, 15], [14, 15, 17]] };
+  /* 合作时拿一、二、三颗星要猜中几次，按轮数分，每行依次是粗看、细看、三人同机（没有电脑）。
+     由 tests/goals.js 模拟得来，改了草案、场景或比对方法就重算：猜对六成的人约一半能拿到一颗，七成五的人约一半拿两颗，九成的人才常拿三颗。 */
+  const GOALS = { 5: [[21, 24, 26], [23, 25, 27], [18, 22, 26]], 3: [[13, 14, 16], [14, 15, 17], [11, 13, 16]] };
 
   const GROUPS = 5, MIXED = 2, SCENES = 36;   // 图墙代号：0、1、3、4 是四组固定的图，2 是混编，另记九幅图的编号 deck
 
@@ -46,10 +47,10 @@
   const freshRound = () => ({ works: [], guesses: [] });
   const noPicks = s => Array(players(s)).fill(null);
 
-  function newGame({ seed, mode, id, level = 0, group = 0, deck = null, len = ROUNDS, first = 0, goal = null, coop = false, limit = 0, day = null }) {
+  function newGame({ seed, mode, id, level = 0, group = 0, deck = null, len = ROUNDS, first = 0, goal = null, coop = false, limit = 0, day = null, brain = BRAINS - 1 }) {
     seed = seed >>> 0;
     const bag = makeBag(seed);
-    const s = { v: VERSION, id, mode, level, group, deck: group === MIXED ? deck : null, len, first, goal: mode === 'solo' ? goal : null, coop: mode !== 'solo' && !!coop, limit: HUMANS[mode] > 1 ? limit : 0, day, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
+    const s = { v: VERSION, id, mode, level, group, deck: group === MIXED ? deck : null, len, first, goal: mode === 'solo' ? goal : null, coop: mode !== 'solo' && !!coop, limit: HUMANS[mode] > 1 ? limit : 0, day, brain, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
     s.draft = TOOLS[toolOf(0, 0, first)].empty();
     s.picks = noPicks(s);
     return s;
@@ -132,7 +133,7 @@
   }
   /* 合作的总账：全队猜中几次、满分几次、三档目标、已拿几颗星、离下一颗差几次。一条命中只算一次，正好是各席得分之和的一半。 */
   function team(s) {
-    const hits = totals(s).reduce((a, b) => a + b, 0) / 2, n = players(s), goals = GOALS[s.len][HUMANS[s.mode] === n ? 0 : s.level];
+    const hits = totals(s).reduce((a, b) => a + b, 0) / 2, n = players(s), goals = GOALS[s.len][HUMANS[s.mode] === n ? 2 : s.level];
     const stars = goals.filter(g => hits >= g).length;
     return { hits, full: s.len * n * (n - 1), goals, stars, need: stars < goals.length ? goals[stars] - hits : 0 };
   }
@@ -144,7 +145,7 @@
     const active = s.seat === seat;
     const open = s.phase !== 'build';
     return {
-      id: s.id, seq: s.seq, mode: s.mode, level: s.level, group: s.group, deck: s.deck, len: s.len, round: s.round, phase: s.phase, seat, active,
+      id: s.id, seq: s.seq, mode: s.mode, level: s.level, brain: s.brain, group: s.group, deck: s.deck, len: s.len, round: s.round, phase: s.phase, seat, active,
       tool: toolOf(seat, s.round, s.first), target: targetOf(s, seat, s.round), totals: totals(s),
       draft: active && s.phase === 'build' ? s.draft : null,
       canUndo: active && s.phase === 'build' && s.history.length > 0,
@@ -167,6 +168,8 @@
       if (s.coop === undefined) { s.coop = false; s.limit = 0; }   // 第 8 轮以前没有合作与限时
       if (typeof s.coop !== 'boolean' || (s.coop && s.mode === 'solo') || !LIMITS.includes(s.limit) || (s.limit && HUMANS[s.mode] < 2)) return null;
       if (s.day === undefined) s.day = null;     // 第 9 轮以前没有每日同题
+      if (s.brain === undefined) s.brain = 0;    // 第 11 轮以前只有旧的比对方法
+      if (!isInt(s.brain, 0, BRAINS)) return null;
       if (s.day !== null && !(isDay(s.day) && s.mode === 'versus' && s.level === 0 && s.group === MIXED && s.len === 3 && !s.coop)) return null;
       if (s.goal !== null && !(s.mode === 'solo' && isInt(s.goal, 0, CELLS))) return null;
       if (s.group === MIXED ? !(Array.isArray(s.deck) && s.deck.length === CELLS && s.deck.every(i => isInt(i, 0, SCENES)) && new Set(s.deck).size === CELLS) : s.deck !== null) return null;
