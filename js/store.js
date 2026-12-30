@@ -5,8 +5,8 @@
   const KEY = 'jiuge-zaojing:session', PREFS = 'jiuge-zaojing:prefs';
   let usable = true;
 
-  /* 对局和练习各存一份，互不覆盖。 */
-  const slotOf = state => (state.mode === 'solo' ? 'solo' : 'play'), KEYS = { play: KEY, solo: KEY + ':solo' };
+  /* 对局、练习、每日同题各存一份，互不覆盖。 */
+  const slotOf = state => (state.day ? 'day' : state.mode === 'solo' ? 'solo' : 'play'), KEYS = { play: KEY, solo: KEY + ':solo', day: KEY + ':day' };
   function save(state) {
     try {
       root.localStorage.setItem(KEYS[slotOf(state)], JSON.stringify(state));
@@ -17,9 +17,9 @@
     return usable;
   }
   function load() {
-    const out = { play: null, solo: null };
+    const out = { play: null, solo: null, day: null };
     try {
-      for (const k of ['solo', 'play']) {
+      for (const k of ['solo', 'day', 'play']) {
         const raw = root.localStorage.getItem(KEYS[k]), s = raw && G.rules.restore(raw);
         if (s) out[slotOf(s)] = out[slotOf(s)] || s;   // 第 5 轮以前练习也存在对局那一格
       }

@@ -202,9 +202,9 @@ test('三轮快局：任意材料起步，三轮收尾，每席三种材料不�
 test('对局与练习分开存；旧版存在同一格的练习仍能读到', () => {
   const box = new Map(); globalThis.localStorage = { getItem: k => (box.has(k) ? box.get(k) : null), setItem: (k, v) => box.set(k, v) };
   require('../js/store.js'); const { store } = globalThis.JG, a = rules.newGame({ seed: 1, mode: 'versus', id: 1 }), b = rules.newGame({ seed: 2, mode: 'solo', id: 2 });
-  store.save(a); store.save(b); assert.deepEqual(store.load(), { play: a, solo: b });
-  box.clear(); box.set(store.KEYS.play, JSON.stringify(b)); assert.deepEqual(store.load(), { play: null, solo: b });
-  box.set(store.KEYS.play, '{坏'); assert.deepEqual(store.load(), { play: null, solo: null });
+  store.save(a); store.save(b); assert.deepEqual(store.load(), { play: a, solo: b, day: null });
+  box.clear(); box.set(store.KEYS.play, JSON.stringify(b)); assert.deepEqual(store.load(), { play: null, solo: b, day: null });
+  box.set(store.KEYS.play, '{坏'); assert.deepEqual(store.load(), { play: null, solo: null, day: null });
 });
 
 scenes.groups.forEach((g, no) => test(`第 ${no + 1} 组每幅场景都有一组三枚印章，与它的交并比高过其余八幅`, () => {

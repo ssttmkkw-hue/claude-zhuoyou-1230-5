@@ -23,6 +23,7 @@
   const GROUPS = 4, MIXED = 2, SCENES = 27;   // 图墙代号：0、1、3 是三组固定的图，2 是混编，另记九幅图的编号 deck
 
   const isInt = (n, lo, hi) => Number.isInteger(n) && n >= lo && n < hi;
+  const isDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
   const coord = i => 'ABC'[i % 3] + (Math.floor(i / 3) + 1);
 
   /* 坐标袋：九个坐标各三枚，洗匀后从头依次取，取出不放回。 */
@@ -45,10 +46,10 @@
   const freshRound = () => ({ works: [], guesses: [] });
   const noPicks = s => Array(players(s)).fill(null);
 
-  function newGame({ seed, mode, id, level = 0, group = 0, deck = null, len = ROUNDS, first = 0, goal = null, coop = false, limit = 0 }) {
+  function newGame({ seed, mode, id, level = 0, group = 0, deck = null, len = ROUNDS, first = 0, goal = null, coop = false, limit = 0, day = null }) {
     seed = seed >>> 0;
     const bag = makeBag(seed);
-    const s = { v: VERSION, id, mode, level, group, deck: group === MIXED ? deck : null, len, first, goal: mode === 'solo' ? goal : null, coop: mode !== 'solo' && !!coop, limit: HUMANS[mode] > 1 ? limit : 0, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
+    const s = { v: VERSION, id, mode, level, group, deck: group === MIXED ? deck : null, len, first, goal: mode === 'solo' ? goal : null, coop: mode !== 'solo' && !!coop, limit: HUMANS[mode] > 1 ? limit : 0, day, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
     s.draft = TOOLS[toolOf(0, 0, first)].empty();
     s.picks = noPicks(s);
     return s;
@@ -165,6 +166,8 @@
       if (s.goal === undefined) s.goal = null;   // 第 6 轮以前不能自选目标
       if (s.coop === undefined) { s.coop = false; s.limit = 0; }   // 第 8 轮以前没有合作与限时
       if (typeof s.coop !== 'boolean' || (s.coop && s.mode === 'solo') || !LIMITS.includes(s.limit) || (s.limit && HUMANS[s.mode] < 2)) return null;
+      if (s.day === undefined) s.day = null;     // 第 9 轮以前没有每日同题
+      if (s.day !== null && !(isDay(s.day) && s.mode === 'versus' && s.level === 0 && s.group === MIXED && s.len === 3 && !s.coop)) return null;
       if (s.goal !== null && !(s.mode === 'solo' && isInt(s.goal, 0, CELLS))) return null;
       if (s.group === MIXED ? !(Array.isArray(s.deck) && s.deck.length === CELLS && s.deck.every(i => isInt(i, 0, SCENES)) && new Set(s.deck).size === CELLS) : s.deck !== null) return null;
       if (!isInt(s.level, 0, LEVELS) || !isInt(s.group, 0, GROUPS)) return null;
@@ -195,5 +198,5 @@
     }
   }
 
-  G.rules = { GROUPS, SCENES, CELLS, COPIES, ROUNDS, LENGTHS, LIMITS, GOALS, HUMANS, SEATS, coord, makeBag, newGame, players, isBot, botTurn, lotOf, toolOf, targetsOf, apply, scoreRound, resultOf, totals, team, ranking, view, restore };
+  G.rules = { GROUPS, SCENES, CELLS, COPIES, ROUNDS, LENGTHS, LIMITS, GOALS, HUMANS, SEATS, isDay, coord, makeBag, newGame, players, isBot, botTurn, lotOf, toolOf, targetsOf, apply, scoreRound, resultOf, totals, team, ranking, view, restore };
 })(globalThis);

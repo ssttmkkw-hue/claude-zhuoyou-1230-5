@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const G = (root.JG = root.JG || {});
-  const { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, partShape, distance } = G.tools;
+  const { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, formOf, partShape, distance } = G.tools;
   const { draw } = G.shape;
   const DRAG_START = 9;     // 手指移动超过这个距离才算拖拽
   const FINGER = 20;        // 选取细小零件时放宽的像素
@@ -13,6 +13,7 @@
   let ctx = null;           // { el, tool, draft(), canUndo(), edit(op) → 错误名或 null, toast(text) }，教学另有 cord、ghost()
   let sel = null;           // 彩砖：0–5 或 'erase'；长绳：{ i, p }；棍石与积木：零件序号
   let armed = false;        // 棍石：托盘里拿着这一种，点空处接着放下一件
+  let short = false;        // 棍石：接下来放的木棍是不是短棍
   let told = false;         // “选中后点空处是移动”只提示一次
   let held = null;          // 刚用圆钮转过：{ i, r, dir }，圆钮留在手指松开的那一边
   let drag = null;
@@ -24,7 +25,9 @@
   const $ = q => ctx.el.querySelector(q);
   const cellLabel = (i, c) => `第 ${Math.floor(i / 3) + 1} 行第 ${i % 3 + 1} 列，${c === null ? '空格' : BRICKS[c].name}`;
   const GUIDE = '<path class="guide" d="M33.3 0V100M66.7 0V100M0 33.3H100M0 66.7H100"/>';
-  const icon = kind => draw([partShape(kind, { x: 50, y: 50, r: 0 })], 'glyph').replace('0 0 100 100', '22 22 56 56');
+  const SHORT = 8;          // 棍石托盘三样：0 长棍、8 短棍、4 石子。长短棍共用前四个零件位
+  const groupOf = (i, it) => (i > 3 ? 4 : (it ? it.s : short) ? SHORT : 0);
+  const icon = (kind, s) => draw([partShape(kind, { x: 50, y: 50, r: 0, s })], 'glyph').replace('0 0 100 100', '22 22 56 56');
   const tray = (id, body, name) => `<button class="swatch${body.includes('<svg') ? ' part' : ''}" data-tray="${id}" aria-label="${name}">${body}</button>`;
 
   /* ---------- 画面 ---------- */
@@ -32,7 +35,7 @@
     end();
     ctx = next;
     const k = T().key;
-    armed = told = false; held = null;
+    armed = told = short = false; held = null;
     sel = k === 'cord' ? { i: ctx.cord || 0, p: null } : null;
     const btn = (act, text, name) => `<button class="btn" data-ed="${act}"${name ? ` aria-label="${name}"` : ''}>${text}</button>`;
     const canvas = tip => `<div class="board canvas" tabindex="0" role="group" aria-label="造景台。${tip}"></div>`;
@@ -46,9 +49,9 @@
         <div class="palette two" role="group" aria-label="绳子">${CORD_NAMES.map((n, i) => `<button class="swatch cord k${i}" data-tray="${i}"><i></i>${n}<small></small></button>`).join('')}</div>
         <div class="row three tools">${btn('take', '收绳')}${undo}</div>`;
     } else if (loose()) {
-      const groups = k === 'stick' ? [0, 4] : T().kinds.map((_, i) => i);
+      const stick = k === 'stick', groups = stick ? [0, SHORT, 4] : T().kinds.map((_, i) => i), form = i => (i === SHORT ? T().kinds[0].short : T().kinds[i]);
       ctx.el.innerHTML = `${canvas('回车放下零件，空格换选零件，方向键移动')}
-        <div class="palette ${k === 'stick' ? 'two' : 'six'}" role="group" aria-label="${T().name}">${groups.map(i => tray(i, icon(T().kinds[i]) + (k === 'stick' ? `<span>${T().kinds[i].name}<small></small></span>` : ''), T().kinds[i].name)).join('')}</div>
+        <div class="palette ${stick ? 'three' : 'six'}" role="group" aria-label="${T().name}">${groups.map(i => tray(i, icon(form(i)) + (stick ? `<span>${form(i).name}<small></small></span>` : ''), form(i).name)).join('')}</div>
         <div class="row hexa tools">${btn('left', '左转', '向左转 15 度')}${btn('right', '右转', '向右转 15 度')}${btn('quarter', '90°', '转 90 度')}${btn('take', '收回')}${undo}</div>`;
     } else {
       ctx.el.innerHTML = `<div class="slots"></div>
@@ -84,11 +87,10 @@
         $('[data-ed="take"]').disabled = !d[sel.i].length;
       } else {
         const on = sel !== null && d[sel];
-        const group = i => (k === 'stick' ? (i < 4 ? 0 : 4) : i);
-        press('[data-tray]', e => sel !== null && group(sel) === +e.dataset.tray);
+        press('[data-tray]', e => sel !== null && (k === 'stick' ? groupOf(sel, d[sel]) : sel) === +e.dataset.tray);
         ctx.el.querySelectorAll('[data-tray]').forEach(e => {
           const g = +e.dataset.tray;
-          if (k === 'stick') e.querySelector('small').textContent = `剩 ${d.slice(g, g + 4).filter(x => !x).length}`;
+          if (k === 'stick') { const n = d.slice(g % SHORT, g % SHORT + 4).filter(x => !x).length; e.querySelector('small').textContent = `剩 ${n}`; e.setAttribute('aria-label', `${e.querySelector('span').firstChild.textContent}，${g === 4 ? '' : '长短合计'}剩 ${n}`); }
           else e.classList.toggle('used', !!d[g]);
         });
         $('[data-ed="take"]').disabled = !on;
@@ -160,7 +162,9 @@
     return ctx.draft().map((it, i) => it && { i, d: distance(partShape(T().kinds[i], it), pt.x, pt.y) })
       .filter(h => h && h.d <= near(pt)).sort((a, b) => a.d - b.d || (b.i === sel) - (a.i === sel) || b.i - a.i);
   }
+  const sized = op => (T().key === 'stick' && op.i < 4 && short ? Object.assign({ s: 1 }, op) : op);
   function send(op) {
+    if (op.op === 'put') op = sized(op);
     const error = ctx.edit(op);
     if (error === 'full') ctx.toast(T().key === 'stamp' ? '已经选满三枚，先取下一枚' : '四个点都放好了，拖动圆点来改');
     return error;
@@ -169,9 +173,9 @@
     const d = ctx.draft();
     if (T().key === 'cord') sel = { i: id, p: null };
     else if (T().key === 'stick') {
-      const free = d.findIndex((it, i) => i >= id && i < id + 4 && !it);
-      if (free < 0) { ctx.toast(`${T().kinds[id].name}用完了，点台面上的来移动`); return false; }
-      sel = free; armed = true;
+      const base = id % SHORT, free = d.findIndex((it, i) => i >= base && i < base + 4 && !it);
+      if (free < 0) { ctx.toast(base ? '石子用完了，点台面上的来移动' : '四根木棍都用上了，收回一根再换长短'); return false; }
+      sel = free; armed = true; if (!base) short = id === SHORT;
     } else if (T().key === 'brick') sel = sel === id ? null : id;
     else sel = id;
     return true;
@@ -194,13 +198,13 @@
       const next = hits[0].i === sel ? hits.find(h => h.i !== sel && h.d === hits[0].d) : hits[0];
       armed = false;
       if (next) { sel = next.i; patch(); }
-      if (!told) { told = true; ctx.toast(`选中了${T().kinds[sel].name}，点空处移过去${T().kinds[sel].turn ? '，拖圆钮旋转' : ''}`); }
+      if (!told) { told = true; ctx.toast(`选中了${formOf(T().kinds[sel], ctx.draft()[sel]).name}，点空处移过去${T().kinds[sel].turn ? '，拖圆钮旋转' : ''}`); }
       return;
     }
     if (sel === null) return ctx.toast('先在下面选一个零件');
     if (armed && T().key === 'stick') {
       const base = sel < 4 ? 0 : 4, was = sel, free = ctx.draft().findIndex((it, i) => i >= base && i < base + 4 && !it);
-      if (free < 0) return ctx.toast(`${T().kinds[was].name}用完了，点台面上的来移动`);
+      if (free < 0) return ctx.toast(`${base ? '石子' : '木棍'}用完了，点台面上的来移动`);
       sel = free;
       if (send({ op: 'put', i: free, x: pt.x, y: pt.y })) sel = was;
       return;
@@ -273,7 +277,7 @@
     const d = drag;
     drag = null;
     if (d.ghost) d.ghost.remove();
-    if ('prev' in d) { sel = d.prev; armed = d.was; }   // 取消拖拽连选中也还原
+    if ('prev' in d) { sel = d.prev; armed = d.was; short = d.long; }   // 取消拖拽连选中也还原
     if (d.on) { dragEnded = performance.now(); if (T().key === 'brick' && !d.sweep) mark(null); else patch(); }
   }
 
@@ -339,7 +343,7 @@
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.on) {
       if (!far(e, drag)) return;
-      if (loose()) { drag.prev = sel; drag.was = armed; }
+      if (loose()) { drag.prev = sel; drag.was = armed; drag.long = short; }
       if (drag.tray !== undefined) {
         if (!pickTray(drag.tray)) { drag = null; dragEnded = performance.now(); return; }
         drag.i = sel;
@@ -367,7 +371,7 @@
     }
     drag.op = pt.out ? null : { op: 'put', i: drag.i, p: drag.p, x: pt.x + drag.dx, y: pt.y + drag.dy };
     if (drag.ghost) drag.ghost.hidden = !pt.out;
-    const r = drag.op && T().edit(ctx.draft(), drag.op);
+    const r = drag.op && T().edit(ctx.draft(), sized(drag.op));
     paint(r && r.data ? r.data : ctx.draft());
   }
   function up(e) {
@@ -381,7 +385,7 @@
       const to = dropCell(e.clientX, e.clientY);
       if (to !== null) send(d.from === null ? { op: 'place', cell: to, brick: d.color } : { op: 'swap', from: d.from, to });
     } else if (d.op) {
-      if (loose()) { sel = d.i; armed = d.spin ? d.was : d.tray !== undefined; }
+      if (loose()) { sel = d.i; armed = d.spin ? d.was : d.tray !== undefined; if (d.tray !== undefined && d.i < 4) short = d.tray === SHORT; }
       if (send(d.op)) patch();
     }
   }

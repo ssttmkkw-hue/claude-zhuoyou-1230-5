@@ -28,7 +28,10 @@
     for (let a = 15; a <= 180; a += 15) p.push(12 * Math.cos(a * Math.PI / 180), 13 - 12 * Math.sin(a * Math.PI / 180));
     return { poly: p };
   };
+  /* 四根木棍每根可长可短：摆放数据里带 s: 1 的是短棍，不带的是长棍，旧存档因此照常有效。 */
   const STICK = { name: '木棍', c: '#7a4b2c', line: [-18, 0, 18, 0], w: 4, turn: 180 };
+  STICK.short = { ...STICK, name: '短棍', line: [-10, 0, 10, 0] };
+  const formOf = (kind, it) => (it && it.s && kind.short) || kind;
   const STONE = { name: '石子', c: '#5d6a70', r: 5, turn: 0 };
   const STICKS = [STICK, STICK, STICK, STICK, STONE, STONE, STONE, STONE];
   const BLOCKS = [
@@ -46,7 +49,8 @@
     return out;
   };
   /* 把零件推回画布内，保证整件可见。 */
-  function settle(kind, x, y, r) {
+  function settle(base, x, y, r, s) {
+    const kind = formOf(base, { s });
     let lo = [-kind.r, -kind.r], hi = [kind.r, kind.r];
     if (!kind.r) {
       const p = spin(kind.poly || kind.line, r), pad = (kind.w || 0) / 2;
@@ -54,9 +58,10 @@
       lo = [Math.min(...xs) - pad, Math.min(...ys) - pad]; hi = [Math.max(...xs) + pad, Math.max(...ys) + pad];
     }
     const fit = (v, k) => Math.max(Math.ceil(-lo[k] - 1e-6), Math.min(Math.floor(100 - hi[k] + 1e-6), Math.round(v)));
-    return { x: fit(x, 0), y: fit(y, 1), r };
+    return Object.assign({ x: fit(x, 0), y: fit(y, 1), r }, kind !== base && { s: 1 });
   }
-  function partShape(kind, it) {
+  function partShape(base, it) {
+    const kind = formOf(base, it);
     if (kind.r) return { t: 'circle', c: kind.c, x: it.x, y: it.y, r: kind.r };
     const p = spin(kind.poly || kind.line, it.r).map((v, i) => +(v + (i % 2 ? it.y : it.x)).toFixed(1));
     return kind.line ? { t: 'line', c: kind.c, w: kind.w, p } : { t: 'poly', c: kind.c, p };
@@ -65,7 +70,8 @@
     if (it === null) return true;
     if (!it || !Number.isInteger(it.x) || !Number.isInteger(it.y) || !Number.isInteger(it.r)) return false;
     if (it.r % STEP || it.r < 0 || it.r >= (kind.turn || 1)) return false;
-    const q = settle(kind, it.x, it.y, it.r);
+    if (it.s !== undefined && !(it.s === 1 && kind.short)) return false;
+    const q = settle(kind, it.x, it.y, it.r, it.s);
     return q.x === it.x && q.y === it.y;
   };
 
@@ -80,16 +86,18 @@
         const it = d[a.i], kind = kinds[a.i];
         if (a.op === 'put') {
           if (!Number.isFinite(a.x) || !Number.isFinite(a.y)) return bad('input');
-          return { data: swapIn(d, a.i, settle(kind, a.x, a.y, it ? it.r : 0)) };
+          /* 新放的木棍由 s 定长短，已经在台上的保持原样。 */
+          if (a.s && !kind.short) return bad('input');
+          return { data: swapIn(d, a.i, settle(kind, a.x, a.y, it ? it.r : 0, it ? it.s : a.s)) };
         }
         if (!it) return bad('input');
         if (a.op === 'take') return { data: swapIn(d, a.i, null) };
         if (a.op === 'turn') {
           /* 带 to 是一次转到位（拖圆钮），带 by 是按钮一格一格转。 */
-          if (a.to !== undefined) return isInt(a.to, 0, kind.turn || 1) && a.to % STEP === 0 ? { data: swapIn(d, a.i, settle(kind, it.x, it.y, a.to)) } : bad('input');
+          if (a.to !== undefined) return isInt(a.to, 0, kind.turn || 1) && a.to % STEP === 0 ? { data: swapIn(d, a.i, settle(kind, it.x, it.y, a.to, it.s)) } : bad('input');
           if (![STEP, -STEP, 90].includes(a.by)) return bad('input');
           if (!kind.turn) return bad('round');
-          return { data: swapIn(d, a.i, settle(kind, it.x, it.y, (it.r + a.by + kind.turn) % kind.turn)) };
+          return { data: swapIn(d, a.i, settle(kind, it.x, it.y, (it.r + a.by + kind.turn) % kind.turn, it.s)) };
         }
         return bad('input');
       },
@@ -146,7 +154,7 @@
       },
       shapes: d => d.map((c, i) => c.length > 1 && { t: 'line', c: ['#2f4a86', '#b4502f'][i], w: 3, p: c.flat() }).filter(Boolean)
     },
-    looseTool('stick', '棍石', STICKS, '四棍四石，不必用完'),
+    looseTool('stick', '棍石', STICKS, '四棍长短任选加四石，可剩'),
     looseTool('block', '积木', BLOCKS, '六块可叠，不必用完'),
     {
       key: 'stamp', name: '印章', tip: '恰好选三枚物象章',
@@ -187,5 +195,5 @@
     return inside ? 0 : Math.max(0, best - (s.w || 0) / 2);
   }
 
-  G.tools = { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, partShape, distance };
+  G.tools = { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, formOf, partShape, distance };
 })(globalThis);

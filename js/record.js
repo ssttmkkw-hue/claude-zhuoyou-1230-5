@@ -5,17 +5,18 @@
   const G = (root.JG = root.JG || {});
   const { rules, scenes } = G;
   const KEY = 'jiuge-zaojing:record';
-  const RECENT = 8, GUESSES = 60, GAMES = 30;   // 每种材料看最近几件，猜测与对局留最近几条
+  const RECENT = 8, GUESSES = 60, GAMES = 30, DAYS = 30;   // 每种材料看最近几件，猜测与对局留最近几条
   const ENOUGH = 2, FINE = 0.75;                // 至少造过两件才评；认出七成五以上就不算弱项
   const EYES = [1, 2];
-  const blank = () => ({ works: [], guesses: [], games: [] });
+  const blank = () => ({ works: [], guesses: [], games: [], days: [] });
 
   const isInt = (n, lo, hi) => Number.isInteger(n) && n >= lo && n < hi;
   const scene = n => isInt(n, 0, rules.SCENES), key = k => typeof k === 'string' && k.length < 40;
   const OK = {
     works: e => key(e.k) && isInt(e.t, 0, 5) && scene(e.s) && isInt(e.h, 0, 3),
     guesses: e => key(e.k) && isInt(e.t, 0, 5) && scene(e.s) && scene(e.g),
-    games: e => key(e.k) && isInt(e.score, 0, 21) && isInt(e.rank, 1, 4) && rules.LENGTHS.includes(e.len)
+    games: e => key(e.k) && isInt(e.score, 0, 21) && isInt(e.rank, 1, 4) && rules.LENGTHS.includes(e.len),
+    days: e => rules.isDay(e.d) && key(e.k) && isInt(e.score, 0, 13) && isInt(e.rank, 1, 4)
   };
   let kept = null;           // 存储不可用时的替身
   function load() {
@@ -40,12 +41,17 @@
   function note(s) {
     const solo = s.mode === 'solo';
     if (!(solo || s.mode === 'versus') || !(s.phase === 'reveal' || s.phase === 'end')) return;
-    const r = load(), put = (part, e) => { const i = r[part].findIndex(x => x.k === e.k); if (i < 0) r[part].push(e); else r[part][i] = e; };
+    const r = load();
+    /* 同题只算第一次。再玩时题目都见过，连造景和猜图也不记。 */
+    const first = s.day && r.days.find(e => e.d === s.day);
+    if (first && first.k !== String(s.id)) return;
+    const put = (part, e) => { const i = r[part].findIndex(x => x.k === e.k); if (i < 0) r[part].push(e); else r[part][i] = e; };
     if (s.phase === 'end') {
       if (solo || s.coop) return;   // 合作没有名次
       const me = rules.ranking(rules.totals(s)).find(x => x.seat === 0);
       put('games', { k: String(s.id), score: me.score, rank: me.rank, len: s.len });
       r.games = r.games.slice(-GAMES);
+      if (s.day && !first) r.days = r.days.concat({ d: s.day, k: String(s.id), score: me.score, rank: me.rank }).slice(-DAYS);
       return save(r);
     }
     const round = s.round, k = `${s.id}.${round}`, id = at => scenes.idAt(s.group, s.deck, at), targets = rules.targetsOf(s, round), res = rules.resultOf(s, round);
@@ -75,6 +81,7 @@
       pairs: [...map.values()].sort((a, b) => b.times - a.times || b.last - a.last),
       asked: r.guesses.length, right: r.guesses.filter(e => e.s === e.g).length,
       games: r.games.length, wins: r.games.filter(e => e.rank === 1).length,
+      days: r.days.slice().sort((a, b) => (a.d < b.d ? 1 : -1)),
       any: r.works.length + r.guesses.length + r.games.length > 0
     };
   }
