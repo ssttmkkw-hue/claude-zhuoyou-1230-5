@@ -1,7 +1,7 @@
 /* 流程层：首页、教学入口、传机、造景、猜图、揭晓、总榜。局面只经 rules.apply 改动，私密画面只读 rules.view。 */
 (function () {
   'use strict';
-  const { rules, tools, scenes, store, pieces, editor, ai, lesson, summary, record, card, sound, clock, daily, link, puzzle, demo, lean } = globalThis.JG;
+  const { rules, tools, scenes, store, pieces, editor, ai, lesson, summary, record, card, sound, clock, daily, link, puzzle, demo, lean, duel } = globalThis.JG;
   const { ROUNDS, LENGTHS, LIMITS, SEATS, coord } = rules;
   const { TOOLS } = tools;
   const GROUP_NAMES = ['第一组', '第二组', '混编', '第三组', '第四组', '第五组'], MIXED = scenes.MIXED, FIXED = scenes.CODES, CHOICES = FIXED.concat(MIXED);   // 名字按图组代号排
@@ -14,7 +14,7 @@
 
   let slots = store.load();                 // 对局、练习、每日同题各一份
   let game = slots.play || slots.solo || slots.day;      // 正在进行的那一份
-  let screen = 'home';       // home | lesson | puzzle | lean | play
+  let screen = 'home';       // home | lesson | puzzle | lean | duel | play
   let covered = true;        // 多人同机时私密画面前的遮屏
   const prefs = store.loadPrefs();
   const pref = (key, n, fallback) => (Number.isInteger(prefs[key]) && prefs[key] >= 0 && prefs[key] < n ? prefs[key] : fallback);
@@ -43,7 +43,7 @@
   }
   const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
   /* 对局中只认这一局的图墙，首页上是正在翻看的那组。 */
-  const wall = () => (screen === 'play' && game ? scenes.wallOf(game.group, game.deck) : screen === 'puzzle' ? puzzle.wall() : screen === 'lean' ? lean.wall() : scenes.wallOf(screen === 'lesson' ? 0 : browsing, null));
+  const wall = () => (screen === 'play' && game ? scenes.wallOf(game.group, game.deck) : screen === 'puzzle' ? puzzle.wall() : screen === 'lean' ? lean.wall() : screen === 'duel' ? duel.wall() : scenes.wallOf(screen === 'lesson' ? 0 : browsing, null));
   const remember = () => store.savePrefs({ level, choice, quick, coop, limit, ring, learned: prefs.learned, shown: prefs.shown });
   const title = i => `<span class="coord">${coord(i)}</span>${wall()[i].name}`;
   const sight = i => scenes.sight(wall()[i]);   // 只念看得见的东西
@@ -165,8 +165,8 @@
     if (b) { prefs.shown = 0; remember(); b.textContent = '下次拿到每种材料时各演一遍'; b.disabled = true; }
   });
   /* 对局与极简挑战里只看这一面墙，不能换组；造景时标出目标。 */
-  const inside = () => screen === 'play' || screen === 'lean';
-  const goalNow = () => (screen === 'lean' ? lean.goal() : screen === 'play' && game.phase === 'build' && !rules.botTurn(game) && !(passing() && covered) ? mine().target : -1);
+  const inside = () => screen === 'play' || screen === 'lean' || screen === 'duel';
+  const goalNow = () => (screen === 'lean' ? lean.goal() : screen === 'duel' ? duel.goal() : screen === 'play' && game.phase === 'build' && !rules.botTurn(game) && !(passing() && covered) ? mine().target : -1);
   function openWall(zoom) {
     if (!inside()) browsing = choice === MIXED ? browsing : choice;
     drawWall(zoom);
@@ -177,7 +177,7 @@
     const tabs = inside() ? '' : `<div class="row five" role="group" aria-label="翻看哪组图">${FIXED.map(g => `<button class="btn" data-group="${g}" aria-pressed="${g === browsing}">${GROUP_NAMES[g]}</button>`).join('')}</div>`;
     const head = h => `<header class="bar"><h2>${h}</h2><button class="btn" data-wall="close">收起</button></header>`;
     if (zoom === null) {
-      wallEl.innerHTML = head(inside() ? `图墙，${screen === 'lean' ? lean.groupName() : GROUP_NAMES[game.group]}` : '图墙') + tabs + `<div class="wallgrid">${wall().map((s, i) =>
+      wallEl.innerHTML = head(inside() ? `图墙，${screen === 'lean' ? lean.groupName() : GROUP_NAMES[screen === 'duel' ? duel.group() : game.group]}` : '图墙') + tabs + `<div class="wallgrid">${wall().map((s, i) =>
         `<button class="card${i === goal ? ' mine' : ''}" data-wall="${i}" aria-label="${coord(i)} ${s.name}，${sight(i)}${i === goal ? '，你的目标' : ''}，放大查看">${scenes.svg(s)}<span class="cap"><b>${coord(i)}</b>${s.name}</span></button>`).join('')}</div>
         <p class="note">点任意一幅放大。${goal >= 0 ? '深色底的是你这次要造的景。' : ''}</p>`;
     } else {
@@ -210,6 +210,7 @@
     if (screen === 'lesson') return lesson.render();
     if (screen === 'puzzle') return puzzle.render();
     if (screen === 'lean') { lean.render(); return patchSide(); }
+    if (screen === 'duel') { duel.render(); return patchSide(); }
     if (screen === 'home' || !game) { app.className = 'home'; app.innerHTML = homeHTML(); return; }
     if (isPrivate() && covered) { app.className = 'cover'; app.innerHTML = coverHTML(); return; }
     if (rules.botTurn(game)) { app.className = 'cover'; app.innerHTML = botHTML(); patchBots(game); return; }
@@ -229,7 +230,7 @@
       showDemo();
       patchLens();
       patchSide();
-      if (game.limit) clock.run(`${game.id}.${game.round}.${game.seat}`, game.limit, beat);
+      if (game.limit) timed(`${game.id}.${game.round}.${game.seat}`, game.limit, () => !!TOOLS[mine().tool].missing(game.draft), () => act({ type: 'seal' }));
     } else if (game.phase === 'guess') { app.innerHTML = guessHTML(); patchGuess(); }
     else if (game.phase === 'reveal') { app.innerHTML = scored() ? revealHTML() : compareHTML(); app.classList.toggle('unveil', fresh && scored()); if (fresh && scored()) sound.reveal(rules.resultOf(game, game.round).read, still.matches); fresh = false; }
     else app.innerHTML = scored() ? rankHTML() : endHTML();
@@ -261,18 +262,16 @@
   }
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   /* 限时：剩十五秒提醒一次；到点时够封存就替他封存，还缺材料就等补齐的那一刻。 */
-  let left = null;
-  function beat(sec) {
-    const el = app.querySelector('.clock'), miss = TOOLS[mine().tool].missing(game.draft), was = left;
-    left = sec;
-    if (!sec && !miss) {
-      closeAll();
-      act({ type: 'seal' });
-      return toast('时间到，已经封存');
-    }
-    el.textContent = sec ? `剩 ${clock.show(sec)}` : '时间到，补齐就封存';
-    el.classList.toggle('late', sec <= HURRY);
-    if (was > HURRY && sec <= HURRY && sec) toast(`还剩 ${sec} 秒`);
+  function timed(key, limit, lacking, seal) {
+    let left = null;
+    clock.run(key, limit, sec => {
+      const el = app.querySelector('.clock'), was = left;
+      left = sec;
+      if (!sec && !lacking()) { closeAll(); seal(); return toast('时间到，已经封存'); }
+      el.textContent = sec ? `剩 ${clock.show(sec)}` : '时间到，补齐就封存';
+      el.classList.toggle('late', sec <= HURRY);
+      if (was > HURRY && sec <= HURRY && sec) toast(`还剩 ${sec} 秒`);
+    });
   }
   /* 宽屏造景时图墙直接摆在旁边，不用来回开弹层；窄屏不生成。窗口变宽变窄只增减这一块，不动编辑台。 */
   const wide = matchMedia('(min-width: 900px) and (min-height: 560px)');
@@ -313,7 +312,7 @@
         ${fresh ? '<button class="btn main" data-act="lesson">第一次玩，跟着做一轮</button>' : ''}
         <button class="btn${lead ? '' : ' main'}" data-act="versus">一个人，对两台电脑</button>
         <div class="row three modes"><button class="btn" data-act="day">${dayLabel()}</button><button class="btn" data-act="duo">两人加电脑</button><button class="btn" data-act="trio">三人同机</button></div>
-        <div class="row ${fresh ? 'four' : 'five'}">${fresh ? '' : '<button class="btn" data-act="lesson">教学</button>'}<button class="btn" data-act="solo">练习</button><button class="btn" data-act="lean">极简</button><button class="btn" data-act="wall">图墙</button><button class="btn" data-act="help">规则</button></div>
+        <div class="row ${fresh ? 'five' : 'hexa'}">${fresh ? '' : '<button class="btn" data-act="lesson">教学</button>'}<button class="btn" data-act="solo">练习</button><button class="btn" data-act="lean">极简</button><button class="btn" data-act="duel">对决</button><button class="btn" data-act="wall">图墙</button><button class="btn" data-act="help">规则</button></div>
         <button class="btn options" data-act="options"><span>${GROUP_NAMES[choice]}图，${ai.LEVELS[level]}，${LENGTH_NAMES[quick]}${coop ? '，合作' : ''}</span><b>更改</b></button>
         ${last && !going ? '<button class="btn" data-act="resume">回看上一局</button>' : ''}
       </div>`;
@@ -340,7 +339,7 @@
     render();
     app.querySelector('.options').focus({ preventScroll: true });
   });
-  const levelNote = () => (level ? '乙主要看画的上边，丙主要看下边，中间也会扫一眼，很少认错。' : '乙只看画的上边三格，丙只看下边三格。造景时两头都照顾到，才容易被认出来。那里几乎空着，或头两名难分高下时，才退一步看整幅。') + (choice === MIXED ? '混编从五组里挑九幅，每局都不同，总有一对题材相近。' : '') + '印章不分上下，乙先认天上的，丙先认地上的。' + (quick ? '三轮快局每次随机用三种材料。' : '') + (coop ? '合作时三席一队，猜中一次全队加 1 分，按总分拿星。' : '') + (limit ? '限时只管两人和三人同机，到点自动封存。' : '') + '这些选择从下一局生效。';
+  const levelNote = () => (level ? '乙主要看画的上边，丙主要看下边，中间也会扫一眼，很少认错。' : '乙只看画的上边三格，丙只看下边三格。造景时两头都照顾到，才容易被认出来。那里几乎空着，或头两名难分高下时，才退一步看整幅。') + (choice === MIXED ? '混编从五组里挑九幅，每局都不同，总有一对题材相近。' : '') + '印章不分上下，乙先认天上的，丙先认地上的。' + (quick ? '三轮快局每次随机用三种材料。' : '') + (coop ? '合作时三席一队，猜中一次全队加 1 分，按总分拿星。' : '') + (limit ? '限时只管两人和三人同机，也管同题对决，到点自动封存。' : '') + '这些选择从下一局生效。';
 
   function botHTML() {
     const n = rules.HUMANS[game.mode], names = SEATS.slice(n).join('、');
@@ -725,6 +724,14 @@
     lean.begin({ app, toast, give, card: showCard, wallAt: openWall, blocked: () => performance.now() < guardUntil, redraw: () => show('lean'), warn: () => toast('存储不可用，成绩只在这一次有效') });
     if (d) lean.openDay(d); else show('lean');
   }
+  function openDuel() {
+    duel.begin({
+      app, toast, ask, time: timed, wallAt: openWall, blocked: () => performance.now() < guardUntil, redraw: () => show('duel'), warn: () => toast('存储不可用，本局无法续玩'),
+      options: () => ({ name: GROUP_NAMES[choice], limit: LIMITS[limit] }),
+      fresh: () => ({ group: choice, deck: choice === MIXED ? scenes.deal(newSeed()) : null, limit: LIMITS[limit], seed: newSeed() })
+    });
+    show('duel');
+  }
   /* 网址里带着谜面、某天的同题或极简就直接打开。看不懂的链接说一声，照常进首页。 */
   function route() {
     const r = link.read(location.hash);
@@ -747,6 +754,7 @@
     other: () => begin(game.mode, { group: otherGroup(), len: game.len, coop: game.coop, limit: game.limit }),
     solo: openSolo,
     lean: () => openLean(null),
+    duel: openDuel,
     options: () => { drawOptions(); optionsEl.showModal(); },
     redo: b => act({ type: 'redo' }, +b.dataset.seq),
     lens: () => { lens = (lens + 1) % (lenses().length + 1); patchLens(); },
@@ -763,7 +771,7 @@
     zoom: () => openWall(mine().target),
     help: () => ask({
       head: '规则', yes: '知道了',
-      body: `<ol class="help"><li>每人暗抽一个坐标，用分到的材料造出那幅景。坐标可能重复。棍石里的四根木棍，每根可长可短，放下后也能改。绳子可以拉弯，变成穿过四个点的弧线；第四点点在起点上，就合拢成一圈。</li><li>三件都封存后，轮流猜另外两件造的是哪幅。</li><li>猜中一次，猜的人和造的人各得 1 分。一轮最多 4 分。</li><li>电脑和你一样只看图墙与作品。乙看重画的上边，丙看重下边，拿不准时才看整幅。揭晓后点“比对”能看它怎么认的。造景时左下角的按钮可以换成它的视角。</li><li>印章没有位置，乙先认太阳、月亮、星、云、山、雪、炊烟，丙先认其余地上的东西。</li><li>材料每轮换手，五轮里每人用遍彩砖、长绳、棍石、积木、印章。三轮快局随机用其中三种。总分高者胜，同分并列。</li><li>开局选项里可以改成合作：三席一队，猜中一次全队加 1 分，一轮最多 6 分，按总分拿星。</li><li>极简挑战另算：挑一幅图，用尽量少的棍石或积木，造到够像、两台电脑都认得出。每天有一题人人相同。</li></ol><button class="btn redemo" data-redemo>重新演示材料怎么摆</button>`
+      body: `<ol class="help"><li>每人暗抽一个坐标，用分到的材料造出那幅景。坐标可能重复。棍石里的四根木棍，每根可长可短，放下后也能改。绳子可以拉弯，变成穿过四个点的弧线；第四点点在起点上，就合拢成一圈。</li><li>三件都封存后，轮流猜另外两件造的是哪幅。</li><li>猜中一次，猜的人和造的人各得 1 分。一轮最多 4 分。</li><li>电脑和你一样只看图墙与作品。乙看重画的上边，丙看重下边，拿不准时才看整幅。揭晓后点“比对”能看它怎么认的。造景时左下角的按钮可以换成它的视角。</li><li>印章没有位置，乙先认太阳、月亮、星、云、山、雪、炊烟，丙先认其余地上的东西。</li><li>材料每轮换手，五轮里每人用遍彩砖、长绳、棍石、积木、印章。三轮快局随机用其中三种。总分高者胜，同分并列。</li><li>开局选项里可以改成合作：三席一队，猜中一次全队加 1 分，一轮最多 6 分，按总分拿星。</li><li>极简挑战另算：挑一幅图，用尽量少的棍石或积木，造到够像、两台电脑都认得出。每天有一题人人相同。</li><li>同题对决也另算：两三个人用同一种材料造同一幅图，两台电脑当评委，每有一台认出得 1 分，最像的再得 1 分。</li></ol><button class="btn redemo" data-redemo>重新演示材料怎么摆</button>`
     }),
     next: b => act({ type: 'next' }, +b.dataset.seq),
     seal: () => {
@@ -796,6 +804,7 @@
     if (b.dataset.lesson) return lesson.click(b);
     if (b.dataset.puzzle) return puzzle.click(b);
     if (b.dataset.lean) return lean.click(b);
+    if (b.dataset.duel) return duel.click(b);
     if (b.dataset.card) return openCard(...b.dataset.card.split(',').map(Number));
     if (b.dataset.why) return openWhy(...b.dataset.why.split(',').map(Number));
     if (b.dataset.look !== undefined) return openBig(!!b.dataset.look);
@@ -808,16 +817,17 @@
   const closeAll = () => [askEl, wallEl, whyEl, bigEl, soloEl, optionsEl, recordEl, cardEl, dayEl].forEach(d => { if (d.open) d.close(); d.innerHTML = ''; });
   /* 切到后台或离开页面就遮屏，回来（包括浏览器“后退”恢复的页面）要重新接手。 */
   function conceal() {
-    if (!isPrivate() || covered) return;
+    if (screen === 'duel' ? !duel.conceal() : !isPrivate() || covered) return;
     closeAll();
     toastEl.classList.remove('on'); toastEl.textContent = '';
-    covered = true;
+    if (screen !== 'duel') covered = true;
     render();
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) { sound.stop(); conceal(); } });
   addEventListener('pagehide', conceal);
   /* 同一局在另一个标签页里走了一步：以存档为准，不拿旧局面去覆盖。 */
   addEventListener('storage', e => {
+    if (e.key === duel.KEY && screen === 'duel') { closeAll(); show('home'); return toast('这局在另一个页面有了变动，再进对决就是最新进度'); }
     if (!Object.values(store.KEYS).includes(e.key)) return;
     clearTimeout(botTimer);
     closeAll();

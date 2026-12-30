@@ -291,3 +291,9 @@ dialog > * + * { margin-top: 10px; }
 .daily { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; } .daily b { flex: 1; font-weight: 600; text-align: left; } .daily .stars { font-style: normal; font-size: 16px; white-space: nowrap; }
 .daily > span { font-size: 14px; color: var(--soft); }
 .row.five .btn { padding: 0; min-width: 0; font-size: 15px; white-space: nowrap; }
+
+/* 同题对决：原景与各人作品两两成行；宽屏排成一行 */
+.duel.menu .lead { font-size: 20px; text-wrap: balance; } .home .row.hexa .btn { padding: 0; font-size: 15px; }
+.duel .edges li { grid-template-columns: 28px 1fr auto; } .duel .edges li > b { color: var(--ink); font: 700 18px/1.3 var(--serif); } .duel .edges li > span > span { display: block; } .duel .edges li + li { border-top: 1px solid var(--rule); } .duel .edges em { color: var(--ink); font-weight: 600; }
+.duel .edges .miss { color: var(--soft); }
+@media (min-width: 900px) and (min-height: 560px) { #app.duel.reveal { max-width: 860px; } .duelpics { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); } }

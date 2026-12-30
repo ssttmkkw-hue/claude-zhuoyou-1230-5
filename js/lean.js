@@ -8,13 +8,14 @@
   const { scenes } = G;
   const KEY = 'jiuge-zaojing:lean', KINDS = [3, 2], READERS = [1, 2], HISTORY = 60, DAYS = 30, WAIT = 150;
   const NAMES = { 0: '第一组', 1: '第二组', 3: '第三组', 4: '第四组', 5: '第五组' };
+  const EASE = { 2: 4, 3: 0 };           // 棍子细，偏一点就掉好几分：过关线比搜出来的放宽四个百分点，标准件数不变
   let ctx = null, st = null;             // ctx：{ app, toast, blocked, redraw, give, card, wallAt, warn }；st：{ view, tool, group, id, draft, history, day }，day 是从每日极简进来的那一天
   let book = null;                       // { best: { '材料.图号': 件数 }, now: { tool, id, draft, history, day } | null, days: [{ d: 日期, n: 那天最少用了几件 }] }
 
   const isInt = (n, lo, hi) => Number.isInteger(n) && n >= lo && n < hi;
   const slot = (tool, id) => `${tool}.${id}`;
   const count = d => d.filter(Boolean).length;
-  const par = (tool, id) => G.pars[tool][id][1].length, line = (tool, id) => G.pars[tool][id][0];
+  const par = (tool, id) => G.pars[tool][id][1].length, line = (tool, id) => G.pars[tool][id][0] - EASE[tool];
   const starsOf = (n, p) => (!n ? 0 : n <= p ? 3 : n === p + 1 ? 2 : 1);
   const best = (tool, id) => book.best[slot(tool, id)] || 0;
   const stars = (tool, id) => starsOf(best(tool, id), par(tool, id));

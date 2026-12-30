@@ -27,7 +27,7 @@ test('过关线不是随手就能过，也不苛刻到差一丝就不行', () =>
     }
     assert.ok(n >= 1 && n <= 5);
   });
-  Object.entries(tally).forEach(([t, c]) => { console.log(`${TOOLS[t].name}：同样的零件乱放过关 ${(c.luck / c.all * 100).toFixed(1)}%，照省法各偏 2 以内过关 ${(c.near / c.all * 100).toFixed(0)}%`); assert.ok(c.luck / c.all < 0.05); assert.ok(c.near / c.all > 0.4); });
+  Object.entries(tally).forEach(([t, c]) => { console.log(`${TOOLS[t].name}：同样的零件乱放过关 ${(c.luck / c.all * 100).toFixed(1)}%，照省法各偏 2 以内过关 ${(c.near / c.all * 100).toFixed(0)}%`); assert.ok(c.luck / c.all < 0.05); assert.ok(c.near / c.all > 0.7); });
 });
 
 test('星数：不超过标准三颗，多一件两颗，再多一颗，没过关没有', () => {
