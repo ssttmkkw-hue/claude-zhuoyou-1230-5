@@ -1,5 +1,5 @@
 /* 真实浏览器自测，无第三方依赖：node tests/browser.js [截图目录]
-   可用 CHROME 指定浏览器路径。ONLY=320 只跑一档视口加末段，ONLY=wide 只跑宽屏加末段，ONLY=team 只跑合作、限时与卡片加末段，ONLY=link 只跑谜面链接与每日同题加末段，ONLY=其他 只跑末段。页面挂在 /sub/game/ 下，模拟 GitHub Pages 项目子路径。 */
+   可用 CHROME 指定浏览器路径。ONLY=320 只跑一档视口加末段，ONLY=wide 只跑宽屏加末段，ONLY=team 只跑合作、限时与卡片加末段，ONLY=link 只跑谜面链接与每日同题加末段，ONLY=lean 只跑极简挑战加末段，ONLY=其他 只跑末段。页面挂在 /sub/game/ 下，模拟 GitHub Pages 项目子路径。 */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const { spawn } = require('child_process');
@@ -469,8 +469,46 @@ async function main() {
       done(`每日同题：续玩、成绩 ${d1.mark[0]} 只记第一次、复制成绩、按日期链接打开，不碰进行中的对局`);
     }
 
+    for (const [w, h] of [[320, 568], [390, 844], [430, 932], [1280, 720]].filter(() => !ONLY || ONLY === 'lean')) {
+      const big = w > 900; shotSize = `lean${w}`; console.log(`极简挑战 ${w}×${h}`); await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: big ? 1 : 2, mobile: !big });
+      ['ai', 'pieces', 'link', 'pars', 'lean'].forEach(f => require('../js/' + f + '.js')); const { lean, pars, scenes: S } = globalThis.JG;
+      await load(); await js('localStorage.clear()'); await load(); await sleep(400);
+      await js(`Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:t=>{window.copied=t;return Promise.resolve()}}})`);
+      const book = () => js(`JSON.parse(localStorage.getItem('jiuge-zaojing:lean'))`), others = () => js(`JSON.stringify(Object.entries(localStorage).filter(e=>!e[0].includes('lean')&&!e[0].includes('prefs')))`), was = await others();
+      /* 照电脑的省法一件件摆好：先点选、点落，再按按钮转到位，最后点按移到准确的位置。 */
+      const lay = async (tool, id, extra) => {
+        for (const [i, x, y, r, s] of pars[tool][id][1].concat(extra || [])) {
+          await tap(`[data-tray="${tool === 2 ? (i > 3 ? 4 : s ? 8 : 0) : i}"]`); await tapAt(x, y);
+          await js(`(()=>{const k='jiuge-zaojing:lean',b=JSON.parse(localStorage.getItem(k));window.last=b.now.draft})()`);
+        }
+        /* 角度与精确落点直接写进存档再续上：手势本身别处已经测过，这里要的是分毫不差的作品。 */
+        const d = lean.solution(tool, id); (extra || []).forEach(([i, x, y]) => { d[i] = { x, y, r: 0 }; });
+        await js(`(()=>{const k='jiuge-zaojing:lean',b=JSON.parse(localStorage.getItem(k));b.now.draft=${JSON.stringify(d)};localStorage.setItem(k,JSON.stringify(b))})()`);
+        await load(); await sleep(400); await js(`Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:t=>{window.copied=t;return Promise.resolve()}}})`);
+        await tap('[data-act=lean]'); await sleep(450); await tap('[data-lean=resume]'); await sleep(700);
+      };
+      await tap('[data-act=lean]'); await sleep(450); assert.equal(await text('h1'), '极简挑战'); assert.equal(await js(`document.querySelectorAll('.lean .card').length`), 9); await layout('极简题单', w === 390); await shot('list');
+      await tap('[data-lean=tool][data-n="2"]'); assert.equal(await js(`document.querySelector('[data-lean=tool][data-n="2"]').getAttribute('aria-pressed')`), 'true'); await tap('[data-lean=tool][data-n="3"]'); await tap('[data-lean=group][data-n="4"]'); assert.match(await text('.lean .card'), /屋脊花猫/); await tap('[data-lean=group][data-n="0"]');
+      await tap('[data-lean=open][data-n="0"]'); await sleep(450); await layout('极简造景', true); assert.equal(await js(`document.querySelectorAll('.sidewall').length`), big ? 1 : 0); assert.match(await text('h1'), /^积木，标准 \d 件$/);
+      await tap('.seal'); assert.match(await text('#toast'), /至少放一件/); await tap('[data-lean=wall]'); assert.match(await text('#wall h2'), /第一组/); assert.equal(await js(`document.querySelectorAll('#wall [data-group]').length`), 0); assert.equal(await js(`document.querySelectorAll('#wall .mine').length`), 1); await layout('极简图墙'); await tap('[data-wall=close]'); await tap('[data-lean=zoom]'); await layout('极简看原景'); await tap('[data-wall=close]');
+      /* 拖着的时候百分比就在变，松手前局面不动；离对齐差一点会吸住，差得多不吸。 */
+      await tap('[data-tray="2"]'); await tapAt(40, 60); const like = () => text('.like em'), a = await like(), one = await book();
+      { const f = await at('[data-tray="0"]'), g = await spot(45, 44); await touch('touchStart', f); for (const k of [.3, .7, 1]) await touch('touchMove', [f[0] + (g[0] - f[0]) * k, f[1] + (g[1] - f[1]) * k]); await sleep(80); assert.notEqual(await like(), a); assert.deepEqual(await book(), one); assert.ok(await js(`document.querySelectorAll('.align').length`) > 0); await shot('drag'); await touch('touchEnd'); await sleep(90); }
+      { const d = (await book()).now.draft; assert.equal(d[0].y + 5, d[2].y - 12); assert.equal(await js(`document.querySelectorAll('.align').length`), 0); await pull([d[0].x + 18, d[0].y], [d[0].x + 18, 25]); const e = (await book()).now.draft; assert.ok(Math.abs(e[0].y - 25) <= 1); }
+      await sleep(250); assert.match(await text('.live'), /乙.+丙/); await tap('.seal'); assert.match(await text('#toast'), /现在像 [\d.]+%，过关要 \d+%|还要让乙和丙/); await tap('[data-ed=clear]'); assert.match(await text('.seal'), /至少放一件/);
+      const n = pars[3][0][1].length, spare = [0, 1, 2, 3, 4, 5].filter(i => !pars[3][0][1].some(p => p[0] === i));
+      await lay(3, 0); assert.match(await text('.seal'), new RegExp(`过关，用了 ${n} 件 ★★★`)); await layout('极简过关前', true); await shot('ready'); await tap('.seal'); await sleep(450); assert.equal(await text('h1'), '过关'); await js(`document.querySelector('.hintbox').open=true`); await layout('极简过关'); await shot('over'); assert.doesNotMatch(await text('#app'), /undefined|NaN/);
+      assert.deepEqual(await book(), { best: { '3.0': n }, now: null }); await tap('[data-lean=tell]'); await sleep(60); const said = await js('window.copied'); assert.match(said, new RegExp(`^我只用 ${n} 件积木`)); assert.deepEqual(globalThis.JG.link.decode(said.match(/#p=([\w-]+)$/)[1]), { group: 0, deck: null, tool: 3, data: lean.solution(3, 0), target: 0, bot: false });
+      await tap('[data-lean=next]'); await sleep(450); assert.match(await text('.target strong'), /湖畔落日/); await tap('[data-lean=list]'); await sleep(450); assert.match(await text('[data-lean=open][data-n="0"] .stars'), /★★★/); assert.match(await text('.sum'), /★ 3/); await shot('list-3');
+      /* 再造一次多用一件：过了关也不改成绩。能不能过由裁判现算。 */
+      await tap('[data-lean=open][data-n="0"]'); await sleep(450); const more = [[spare[0], 50, 80, 0]];
+      if (spare.length) { await lay(3, 0, more); const ok = await js(`JG.lean.check(3,0,JSON.parse(localStorage.getItem('jiuge-zaojing:lean')).now.draft).pass`); assert.equal(await js(`document.querySelector('.seal').getAttribute('aria-disabled')`), String(!ok)); if (ok) { await tap('.seal'); await sleep(450); assert.match(await text('#app'), /成绩不变/); } assert.equal((await book()).best['3.0'], n); }
+      await js(`localStorage.setItem('jiuge-zaojing:lean','{"best":{"3.0":99,"2.1":4,"x":1},"now":{"tool":3,"id":0,"draft":[1],"history":[]}}')`); await load(); await sleep(400); await tap('[data-act=lean]'); await sleep(450); assert.equal(await js(`document.querySelectorAll('[data-lean=resume]').length`), 0); assert.match(await text('.sum'), /★ 0/);
+      assert.equal(await others(), was); done('极简挑战：题单、边拖边看、对齐、过关、续造、复制谜面、成绩只记最少，不碰别的存档');
+    }
+
     /* 有弱项时练习先推荐它；清空后不再推荐；旧存档里的骆驼章照样显示。 */
-    if (!['wide', 'team', 'link'].includes(ONLY)) { shotSize = 'other'; await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+    if (!['wide', 'team', 'link', 'lean'].includes(ONLY)) { shotSize = 'other'; await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
       await js(`localStorage.setItem('jiuge-zaojing:record',JSON.stringify({works:[{k:'1.0',t:2,s:0,h:0},{k:'2.0',t:2,s:1,h:1},{k:'3.0',t:0,s:1,h:2}],guesses:[{k:'1.0.1',t:0,s:9,g:10},{k:'2.0.1',t:0,s:10,g:9},{k:'3.0.1',t:0,s:3,g:3}],games:[{k:'1',score:12,rank:1,len:5}]}))`); await load(); await sleep(400);
       await tap('[data-act=solo]'); assert.match(await text('.materials .weak'), /棍石.+建议先练/); assert.match(await text('#solo .note'), /最近 2 件棍石，电脑认了 4 次只认出 1 次/); await layout('推荐弱项'); await shot('solo-weak'); await tap('[data-solo=record]'); await layout('有记录'); await shot('record-full'); assert.match(await text('.mixups'), /雪夜小屋雪夜古塔2 次/);
       await tap('[data-train="1,1"]'); assert.match(await text('.aim'), /雪夜古塔/); await tap('[data-solo=record]'); await tap('[data-wipe]'); await layout('清空确认'); await tap('[data-yes]'); assert.match(await text('#record'), /还没有记录/); await tap('#record [data-close]'); await tap('[data-act=solo]'); assert.equal(await js(`document.querySelectorAll('.weak').length`), 0); await tap('[data-solo="4"]'); await sleep(450);

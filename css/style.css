@@ -274,3 +274,15 @@ dialog > * + * { margin-top: 10px; }
   .unveil .result:nth-child(1) { --d: 0s; }
 }
 .target .say { display: inline; }
+
+/* 第 13 轮：极简挑战 */
+.home .row.five .btn { padding: 0; }
+.sum { min-width: 60px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; } .sum small { font-weight: 400; font-size: 13px; color: var(--soft); }
+.stars { display: block; font-size: 14px; line-height: 1.2; letter-spacing: .08em; } .stars.none { color: var(--soft); }
+.like { display: grid !important; grid-template-columns: 1fr auto; gap: 8px; align-items: center; } .like em { font: 400 13px/1.5 var(--sans); font-variant-numeric: tabular-nums; color: var(--soft); white-space: nowrap; }
+.like i { position: relative; height: 8px; border-radius: 4px; background: var(--press); } .like b { display: block; width: 0; height: 100%; border-radius: 4px; background: var(--soft); } .like u { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; background: var(--ink); }
+.like.on b { background: #1f5b2a; } .like.on em { color: #1f5b2a; font-weight: 600; }
+.medal { text-align: center; font-size: 44px; line-height: 1.1; letter-spacing: .1em; } .lean.reveal .lead { text-align: center; font-size: 20px; text-wrap: balance; }
+.hintbox summary { min-height: 44px; display: grid; align-content: center; padding: 0 12px; border: 1.5px solid var(--rule); border-radius: 6px; cursor: pointer; } .hintbox .pair { margin-top: 8px; align-items: center; }
+@media (prefers-reduced-motion: no-preference) { .medal { animation: pop .5s backwards; } }
+.align { fill: none; stroke: #a03c1f; stroke-width: .9; stroke-dasharray: 2.4 1.6; }

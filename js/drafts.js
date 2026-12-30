@@ -195,6 +195,14 @@
     }
   };
 
+  /* 前三组里拉弯了更像的长绳草案：名字后面是两份草案各弯哪几条，1 是绳一，2 是绳二，3 是都弯，0 不弯。
+     第 13 轮起的新局才用；之前的存档与同题照旧用直的，揭晓过的画面不变。 */
+  const BENDS = {
+    桥下落日: [0, 1], 湖畔落日: [0, 1], 夜渡小舟: [2, 0], 海角灯塔: [1, 3], 林间木桥: [3, 3], 绿洲歇驼: [1, 0],
+    雨夜撑伞: [1, 1], 气球越岭: [3, 3], 列车过桥: [3, 2], 院中雪人: [2, 3]
+  };
+  const bend = (d, which) => d.map((c, i) => (which >> i & 1 && c.length && !isBent(c) ? [c[0].concat(1)].concat(c.slice(1)) : c));
+
   const lay = (tool, list) => list.reduce((d, it, i) => {
     if (!it) return d;
     const next = d.slice();
@@ -229,10 +237,11 @@
     if (!m.has(scene)) m.set(scene, prints(scene, wall));
     return m.get(scene);
   }
-  function of(scene, tool, wall) {
+  function of(scene, tool, wall, bent) {
     if (tool === 4) return printsOf(scene, wall).slice(0, 2);
     let c = cache.get(scene);
     if (!c) cache.set(scene, c = []);
+    if (bent && tool === 1 && BENDS[scene.key]) return c.bent || (c.bent = of(scene, 1, wall).map((d, i) => bend(d, BENDS[scene.key][i])));
     if (!c[tool]) {
       const t = TRACED[scene.key];
       c[tool] = [() => bricks(scene),

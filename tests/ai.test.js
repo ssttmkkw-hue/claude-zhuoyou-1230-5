@@ -240,9 +240,22 @@ test('照着画却画偏、画大画小、手抖的作品：新比对法比旧�
 
 test('比对法分代：旧存档与旧同题照旧法，新局用新法，坏值不采用', () => {
   const s = start(5), old = clone(s); assert.equal(s.brain, ai.BRAIN); delete old.brain; assert.equal(rules.restore(JSON.stringify(old)).brain, 0);
-  assert.equal(rules.restore(JSON.stringify({ ...s, brain: 2 })), null); assert.equal(rules.view(s, 0).brain, 1);
+  assert.equal(rules.restore(JSON.stringify({ ...s, brain: 3 })), null); assert.equal(rules.view(s, 0).brain, 2);
   ['store', 'daily'].forEach(f => require('../js/' + f + '.js')); const { daily } = globalThis.JG;
-  assert.equal(daily.setup('2026-12-31').brain, 0); assert.equal(daily.setup('2027-01-01').brain, 1);
+  assert.equal(daily.setup('2026-12-31').brain, 0); assert.equal(daily.setup('2027-01-01').brain, 1); assert.equal(daily.setup('2027-01-02').brain, 1); assert.equal(daily.setup('2027-01-03').brain, 2);
+});
+
+test('第三代只动细看与长绳草案：粗看的眼光与第二代逐项相同；弯绳草案只多了弧线，认得更准，旧局不用', () => {
+  [1, 2].forEach(by => { const [a, b] = [1, 2].map(v => ai.eyeOf(by, 0, v)); assert.deepEqual(a.zones, b.zones); tools.STAMPS.forEach(t => assert.equal(a.things(t), b.things(t))); assert.ok(ai.eyeOf(by, 1, 2).zones[3] < ai.eyeOf(by, 1, 1).zones[3]); });
+  let n = 0;
+  walls.slice(0, 4).forEach(w => w.forEach((s, i) => {
+    const [a, b] = [drafts.of(s, 1, w), drafts.of(s, 1, w, true)]; assert.equal(drafts.of(s, 1, w), a);
+    a.forEach((d, k) => { if (JSON.stringify(d) === JSON.stringify(b[k])) return; n++; assert.ok(TOOLS[1].sealed(b[k])); assert.deepEqual(b[k].map(c => c.map(p => p.slice(0, 2))), d.map(c => c.map(p => p.slice(0, 2)))); assert.equal(top(1, b[k], undefined, w), i); assert.ok(ai.likeness(1, b[k], s) > ai.likeness(1, d, s)); });
+    [0, 2, 3].forEach(t => assert.equal(drafts.of(s, t, w, true), drafts.of(s, t, w)));
+  }));
+  assert.equal(n, 16);
+  const g = scenes.wallOf(0, null), look = brain => Array.from({ length: 12 }, (_, lot) => ai.craft({ tool: 1, target: 0, brain }, g, lot * 77)).some(d => d.some(tools.isBent));
+  assert.deepEqual([0, 1, 2].map(look), [false, false, true]);
 });
 
 test('作品展：同一件不重复上榜，说法与逐轮结果相符', () => {

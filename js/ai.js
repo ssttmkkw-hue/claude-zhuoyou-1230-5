@@ -10,19 +10,23 @@
   const SKY = ['太阳', '月亮', '云', '山', '雪', '炊烟', '星'];
   /* 眼光 = 九区权重加物象权重。粗看只盯一排，会认错；细看捎带中间一排，很少认错。
      两台都一视同仁的话几乎总能互相猜中，真人满分也只能打平，所以盲区是玩法的一部分。 */
-  const eye = (key, name, row, sky, land) => [0, 0.3].map(mid => ({
+  const eye = (key, name, row, sky, land, mids) => mids.map(([mid, rest]) => ({
     key, name, zones: [0, 1, 2].flatMap(r => Array(3).fill(r === row ? 1 : r === 1 ? mid : 0)),
-    things: t => (SKY.includes(t) ? sky : land) || (mid ? 0.2 : 0.01)
+    things: t => (SKY.includes(t) ? sky : land) || rest
   }));
-  const LOOKS = { high: eye('high', '看上边', 0, 1, 0), low: eye('low', '看下边', 2, 0, 1) };
-  /* 脑子有两代。旧的只比远近，留给第 12 轮以前的存档和同题，免得揭晓过的结果说不通。
-     新的会认线的走向；前几名咬得太紧，或自己那几格几乎没东西可认时，退一步看整幅再定。 */
-  const BRAIN = 1, CLOSE = 0.005, FAINT = 0.3;
+  /* 每档是 [中间一排看几成, 不上心的印章算几成]，先粗看后细看。 */
+  const pairOf = mids => ({ high: eye('high', '看上边', 0, 1, 0, mids), low: eye('low', '看下边', 2, 0, 1, mids) });
+  const LOOKS = pairOf([[0, 0.01], [0.3, 0.2]]);
+  /* 脑子有三代。旧的只比远近，留给第 12 轮以前的存档和同题，免得揭晓过的结果说不通。
+     新的会认线的走向；前几名咬得太紧，或自己那几格几乎没东西可认时，退一步看整幅再定。
+     第三代（第 13 轮）只把细看的余光调轻，粗看不变；造景时长绳草案里适合的改用弯绳。 */
+  const BRAIN = 2, CLOSE = 0.005, FAINT = 0.3;
   const WHOLE = { keen: 1, zones: Array(9).fill(1), things: () => 1 };
-  const KEEN = Object.fromEntries(Object.entries(LOOKS).map(([k, list]) => [k, list.map(e => Object.assign({ keen: 1 }, e))]));
+  const keen = looks => Object.fromEntries(Object.entries(looks).map(([k, list]) => [k, list.map(e => Object.assign({ keen: 1 }, e))]));
+  const BRAINS = [LOOKS, keen(LOOKS), keen(pairOf([[0, 0.01], [0.15, 0.1]]))];
   const LEVELS = ['粗看', '细看'];
   /* 乙看上边，丙看下边；甲总是真人。 */
-  const eyeOf = (seat, level, brain = BRAIN) => (brain ? KEEN : LOOKS)[seat === 1 ? 'high' : 'low'][level];
+  const eyeOf = (seat, level, brain = BRAIN) => BRAINS[brain][seat === 1 ? 'high' : 'low'][level];
 
   /* 图墙按相似度排好。同分用签号打乱，签号固定则结果固定。 */
   function rank(tool, data, wall, eye, lot = 0) {
@@ -43,6 +47,8 @@
     const r = wall.map(s => compare(tool, data, s, eye).score);
     return r[target] - Math.max(...r.filter((_, i) => i !== target));
   }
+  /* 整幅看有几成像。极简挑战拿它当过关线。 */
+  const likeness = (tool, data, scene) => compare(tool, data, scene, WHOLE).score;
   const TRIES = 6, KEEP = [0.7, 0.7, 0.7, 0.7, 0.45];   // 印章的好组合少，放宽些才有变化
   const FREE = [0.7, 0.5, 0.5, 0.5, 0.45];
   /* 造景给人看，也给另一台电脑看，所以按整幅画的把握来挑，不用自己那双偏心的眼睛。
@@ -52,7 +58,7 @@
     let st = lot >>> 0;
     const roll = () => { const r = G.rng.next(st); st = r.state; return r.value; };
     const sure = d => margin(tool, d, wall, free ? WHOLE : undefined, target);
-    const plans = G.drafts.of(scene, tool, wall).map(data => ({ data, gap: sure(data) })).sort((a, b) => b.gap - a.gap);
+    const plans = G.drafts.of(scene, tool, wall, view.brain > 1).map(data => ({ data, gap: sure(data) })).sort((a, b) => b.gap - a.gap);
     const best = plans[0].gap, near = plans.filter((p, i) => !i || p.gap >= best * keep), base = near[Math.floor(roll() * near.length)], was = JSON.stringify(base.data);
     for (let k = 0; k < TRIES; k++) {
       const d = G.drafts.vary(scene, tool, base.data, wall, roll, free);
@@ -79,5 +85,5 @@
     if (a.zones) { const d = a.zones.map((v, z) => v - b.zones[z]); zone = d.indexOf(Math.max(...d)); }
     return { list, top, rival, second, scores: [a.score, b.score], hit: top.at === target, zone, tie: Math.abs((second ? top.whole : top).score - next.score) <= TIE };
   }
-  G.ai = { BRAIN, LEVELS, eyeOf, rank, craft, guess, move, explain };
+  G.ai = { BRAIN, LEVELS, eyeOf, rank, likeness, craft, guess, move, explain };
 })(globalThis);

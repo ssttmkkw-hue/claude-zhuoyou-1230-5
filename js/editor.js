@@ -10,7 +10,7 @@
   const KNOB = 14, KNOB_REACH = 22;   // 旋转圆钮离零件边多远；按住它放宽到多少像素
   const EDGE = 16;          // 拖出台面多少像素算取消
 
-  let ctx = null;           // { el, tool, draft(), canUndo(), edit(op) → 错误名或 null, toast(text) }，可选 hint(text) 报长绳正处在哪一步；教学另有 cord、ghost()
+  let ctx = null;           // { el, tool, draft(), canUndo(), edit(op) → 错误名或 null, toast(text) }，可选 hint(text) 报长绳正处在哪一步，preview(作品) 在每次重画时报出台面上的样子（拖动途中也报）；教学另有 cord、ghost()
   let sel = null;           // 彩砖：0–5 或 'erase'；长绳：{ i, p }；棍石与积木：零件序号
   let fixing = false;       // 长绳：绳点没放满时，点按是改旧点还是放新点
   let armed = false;        // 棍石：托盘里拿着这一种，点空处接着放下一件
@@ -134,6 +134,7 @@
   /* 自由摆放的台面。选中的零件描边，绳子的控制点带序号。 */
   function paint(d) {
     shown = d;
+    if (ctx.preview) ctx.preview(d);
     let extra = '';
     const list = T().shapes(d);
     if (T().key === 'cord') {
@@ -155,7 +156,7 @@
     }
     const ghost = ctx.ghost ? ctx.ghost() : '';   // 教学时垫在底下的虚线
     const empty = !list.length && !extra && !ghost ? `<text class="hint" x="50" y="${T().key === 'cord' ? 52 : 47}">${T().key === 'cord' ? '点一下放一个绳点' : '先选零件，再点台面'}</text>${T().key === 'cord' ? '' : '<text class="hint" x="50" y="57">也可以直接拖上来</text>'}` : '';
-    $('.canvas').innerHTML = draw(list, 'plain', GUIDE + ghost + extra + empty);
+    $('.canvas').innerHTML = draw(list, 'plain', GUIDE + ghost + extra + empty + lines);
   }
 
   /* ---------- 选取与落位 ---------- */
@@ -302,7 +303,7 @@
     tap = null;
     if (!drag) return;
     const d = drag;
-    drag = null;
+    drag = null; lines = '';
     if (d.ghost) d.ghost.remove();
     if ('prev' in d) { sel = d.prev; armed = d.was; short = d.long; }   // 取消拖拽连选中也还原
     if (d.on) { dragEnded = performance.now(); if (T().key === 'brick' && !d.sweep) mark(null); else patch(); }
@@ -398,6 +399,8 @@
     }
     drag.op = pt.out ? null : { op: 'put', i: drag.i, p: drag.p, x: pt.x + drag.dx, y: pt.y + drag.dy };
     if (drag.op && T().key === 'cord') shut(drag.op);
+    lines = '';
+    if (drag.op && loose()) align(drag.op);
     if (drag.ghost) drag.ghost.hidden = !pt.out;
     const r = drag.op && T().edit(ctx.draft(), sized(drag.op));
     paint(r && r.data ? r.data : ctx.draft());
@@ -410,6 +413,44 @@
     if (isLoop(c) || p % last || c.length < last || (p === 0 && c.length < POINTS)) return;
     const [x, y] = c[last - p];
     if (Math.hypot(op.x - x, op.y - y) <= SNAP) { op.x = x; op.y = y; }
+  }
+  /* 积木拖到别的积木旁边，边对边、中线对中线就吸一下；木棍的头碰到另一根的头，就接上。
+     只在差一点点时吸，再拖开一点就松；点按落位和转动不吸。lines 是吸住时画出来的对齐线。 */
+  const ALIGN = 2, JOIN = 3.5, BESIDE = 12;
+  let lines = '';
+  function bounds(i, it) {
+    const kind = T().kinds[i];
+    if (kind.r) return [it.x - kind.r, it.y - kind.r, it.x + kind.r, it.y + kind.r];
+    if (it.r % 90) return null;            // 斜放的没有平直的边，不对齐
+    const p = partShape(kind, it).p, xs = p.filter((_, k) => k % 2 === 0), ys = p.filter((_, k) => k % 2);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  }
+  function align(op) {
+    const d = ctx.draft(), i = op.i, r = T().edit(d, sized(op)), it = r.data ? r.data[i] : d[i];
+    if (!it) return;
+    const others = d.map((v, k) => (v && k !== i ? [k, v] : null)).filter(Boolean);
+    if (T().key === 'stick') {
+      if (i > 3) return;
+      let best = null;
+      const ends = (k, v) => { const p = partShape(T().kinds[k], v).p; return [[p[0], p[1]], [p[2], p[3]]]; };
+      others.filter(([k]) => k < 4).forEach(([k, v]) => ends(k, v).forEach(b => ends(i, it).forEach(a => { const gap = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap <= JOIN && (!best || gap < best.gap)) best = { gap, a, b }; })));
+      if (!best) return;
+      op.x = it.x + best.b[0] - best.a[0]; op.y = it.y + best.b[1] - best.a[1];
+      lines = `<circle class="align" cx="${best.b[0]}" cy="${best.b[1]}" r="4"/>`;
+      return;
+    }
+    const me = bounds(i, it), to = [it.x, it.y];
+    if (!me) return;
+    const near = others.map(([k, v]) => bounds(k, v)).filter(b => b && [0, 1].every(k => b[k] - me[k + 2] <= BESIDE && me[k] - b[k + 2] <= BESIDE));
+    [0, 1].forEach(k => {
+      let best = null;
+      const mid = b => (b[k] + b[k + 2]) / 2;
+      near.forEach(b => [[b[k + 2], me[k]], [b[k], me[k + 2]], [b[k], me[k]], [b[k + 2], me[k + 2]], [mid(b), mid(me)]].forEach(([want, have]) => { const gap = want - have; if (Math.abs(gap) <= ALIGN && (!best || Math.abs(gap) < Math.abs(best.gap))) best = { gap, want }; }));
+      if (!best) return;
+      to[k] += best.gap;
+      lines += `<path class="align" d="${k ? `M0 ${best.want}H100` : `M${best.want} 0V100`}"/>`;
+    });
+    [op.x, op.y] = to;
   }
   function up(e) {
     if (tap && e.pointerId === tap.id) { end(); return tapCanvas(e.clientX, e.clientY); }
