@@ -180,6 +180,32 @@ test('损坏或被改动的存档不采用', () => {
   bad({ draft: [1] }, game()); bad({ history: [null] }, game());
 });
 
+test('三轮快局：任意材料起步，三轮收尾，每席三种材料不重样；存档校验轮数与起点', () => {
+  for (let first = 0; first < 5; first++) {
+    let s = rules.newGame({ seed: 11, mode: 'trio', id: 1, len: 3, first });
+    const go = a => { const r = rules.apply(s, { id: 1, seat: s.seat, seq: s.seq, ...a }); assert.ok(r.ok, r.error); s = r.state; assert.deepEqual(rules.restore(JSON.stringify(s)), s); };
+    const SAMPLE = [Array(9).fill(1), [[[10, 10], [40, 10], [70, 10], [90, 10]], []], tools.TOOLS[2].edit(tools.TOOLS[2].empty(), { op: 'put', i: 0, x: 50, y: 50 }).data, tools.TOOLS[3].edit(tools.TOOLS[3].empty(), { op: 'put', i: 0, x: 50, y: 50 }).data, [0, 1, 2]];
+    for (let r = 0; r < 3; r++) {
+      for (let k = 0; k < 3; k++) { const t = rules.view(s, k).tool; assert.equal(t, (k + r + first) % 5); s = { ...s, draft: SAMPLE[t] }; go({ type: 'seal' }); }
+      const goal = rules.targetsOf(s, r);
+      for (let k = 0; k < 3; k++) { [0, 1, 2].filter(o => o !== k).forEach(of => go({ type: 'pick', of, at: goal[of] })); go({ type: 'lock' }); }
+      go({ type: 'next' });
+    }
+    assert.equal(s.phase, 'end'); assert.deepEqual(rules.totals(s), [12, 12, 12]);
+    for (const p of [{ len: 4 }, { len: 5 }, { first: 5 }, { first: (first + 1) % 5 }]) assert.equal(rules.restore(JSON.stringify({ ...s, ...p })), null);
+  }
+  const old = JSON.parse(JSON.stringify(rules.newGame({ seed: 1, mode: 'trio', id: 1 }))); delete old.len; delete old.first;
+  assert.deepEqual([rules.restore(JSON.stringify(old)).len, rules.restore(JSON.stringify(old)).first], [5, 0]);
+});
+
+test('对局与练习分开存；旧版存在同一格的练习仍能读到', () => {
+  const box = new Map(); globalThis.localStorage = { getItem: k => (box.has(k) ? box.get(k) : null), setItem: (k, v) => box.set(k, v) };
+  require('../js/store.js'); const { store } = globalThis.JG, a = rules.newGame({ seed: 1, mode: 'versus', id: 1 }), b = rules.newGame({ seed: 2, mode: 'solo', id: 2 });
+  store.save(a); store.save(b); assert.deepEqual(store.load(), { play: a, solo: b });
+  box.clear(); box.set(store.KEYS.play, JSON.stringify(b)); assert.deepEqual(store.load(), { play: null, solo: b });
+  box.set(store.KEYS.play, '{坏'); assert.deepEqual(store.load(), { play: null, solo: null });
+});
+
 scenes.groups.forEach((g, no) => test(`第 ${no + 1} 组每幅场景都有一组三枚印章，与它的交并比高过其余八幅`, () => {
   const sets = g.map(s => s.things.split(' '));
   sets.flat().forEach(t => assert.ok(tools.STAMPS.includes(t), t));

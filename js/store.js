@@ -5,9 +5,11 @@
   const KEY = 'jiuge-zaojing:session', PREFS = 'jiuge-zaojing:prefs';
   let usable = true;
 
+  /* 对局和练习各存一份，互不覆盖。 */
+  const slotOf = state => (state.mode === 'solo' ? 'solo' : 'play'), KEYS = { play: KEY, solo: KEY + ':solo' };
   function save(state) {
     try {
-      root.localStorage.setItem(KEY, JSON.stringify(state));
+      root.localStorage.setItem(KEYS[slotOf(state)], JSON.stringify(state));
       usable = true;
     } catch (e) {
       usable = false;
@@ -15,13 +17,16 @@
     return usable;
   }
   function load() {
+    const out = { play: null, solo: null };
     try {
-      const raw = root.localStorage.getItem(KEY);
-      return raw ? G.rules.restore(raw) : null;
+      for (const k of ['solo', 'play']) {
+        const raw = root.localStorage.getItem(KEYS[k]), s = raw && G.rules.restore(raw);
+        if (s) out[slotOf(s)] = out[slotOf(s)] || s;   // 第 5 轮以前练习也存在对局那一格
+      }
     } catch (e) {
       usable = false;
-      return null;
     }
+    return out;
   }
   /* 首页的选择单独存，丢了就用默认值，不影响对局。 */
   function savePrefs(p) {
@@ -30,5 +35,5 @@
   function loadPrefs() {
     try { return JSON.parse(root.localStorage.getItem(PREFS)) || {}; } catch (e) { return {}; }
   }
-  G.store = { KEY, save, load, savePrefs, loadPrefs, isUsable: () => usable };
+  G.store = { KEYS, slotOf, save, load, savePrefs, loadPrefs, isUsable: () => usable };
 })(globalThis);

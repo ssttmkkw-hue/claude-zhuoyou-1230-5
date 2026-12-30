@@ -1,4 +1,4 @@
-/* 电脑对手。造景：从两种草案里挑自己看来不会认错的，再随手变一变。猜图：拿封存作品逐幅比对公开图墙，取最像的。
+/* 电脑对手。造景：从两种草案里挑整幅看最不会认错的，再随手变一变。猜图：拿封存作品逐幅比对公开图墙，取最像的。
    输入只有席位副本 rules.view、公开图墙和同分时用的签号，拿不到答案与别人的暗选。
    两台电脑的眼光不同，所以会各自认错；认错的原因能用 explain 说清。 */
 (function (root) {
@@ -30,21 +30,19 @@
     const r = wall.map(s => compare(tool, data, s, eye).score);
     return r[target] - Math.max(...r.filter((_, i) => i !== target));
   }
-  const TRIES = 6, KEEP = 0.7;
-  /* 先从两种草案里挑把握大的，把握相近就由签号定；再换几次手势，
-     只收下把握没掉太多、而且通盘看仍能认出的那一次。都不行就照原草案交。 */
+  const TRIES = 6, KEEP = [0.7, 0.7, 0.7, 0.7, 0.45];   // 印章的好组合少，放宽些才有变化
+  /* 造景给人看，也给另一台电脑看，所以按整幅画的把握来挑，不用自己那双偏心的眼睛。
+     先从两种草案里挑把握大的，把握相近就由签号定；再换几次手势，只收下把握没掉太多的。都不行就照原草案交。 */
   function craft(view, wall, lot) {
-    const { tool, target } = view, eye = eyeOf(view.seat, view.level), scene = wall[target];
+    const { tool, target } = view, scene = wall[target], keep = KEEP[tool];
     let st = lot >>> 0;
     const roll = () => { const r = G.rng.next(st); st = r.state; return r.value; };
-    const own = d => margin(tool, d, wall, eye, target), plain = d => margin(tool, d, wall, undefined, target);
-    const plans = G.drafts.of(scene, tool, wall).map(data => ({ data, gap: own(data) })).sort((a, b) => b.gap - a.gap);
-    const best = plans[0].gap, near = plans.filter((p, i) => !i || (p.gap >= best * KEEP && plain(p.data) > 0.01));
-    const base = near[Math.floor(roll() * near.length)], floor = Math.min(0.01, plain(base.data));
-    const was = JSON.stringify(base.data);
+    const sure = d => margin(tool, d, wall, undefined, target);
+    const plans = G.drafts.of(scene, tool, wall).map(data => ({ data, gap: sure(data) })).sort((a, b) => b.gap - a.gap);
+    const best = plans[0].gap, near = plans.filter((p, i) => !i || p.gap >= best * keep), base = near[Math.floor(roll() * near.length)], was = JSON.stringify(base.data);
     for (let k = 0; k < TRIES; k++) {
       const d = G.drafts.vary(scene, tool, base.data, wall, roll);
-      if (G.tools.TOOLS[tool].sealed(d) && JSON.stringify(d) !== was && own(d) >= best * KEEP && plain(d) >= floor) return d;
+      if (G.tools.TOOLS[tool].sealed(d) && JSON.stringify(d) !== was && sure(d) >= best * keep) return d;
     }
     return base.data;
   }

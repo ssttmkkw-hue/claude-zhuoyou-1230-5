@@ -7,6 +7,7 @@
   const CELLS = 9;
   const COPIES = 3;
   const ROUNDS = 5;
+  const LENGTHS = [5, 3];     // 完整局与快速局的轮数
   const HISTORY = 60;
   const VERSION = 2;
   const SEATS = ['甲', '乙', '丙'];
@@ -33,16 +34,17 @@
   const botTurn = s => (s.phase === 'build' || s.phase === 'guess') && isBot(s, s.seat);
   /* 电脑同分时的签号，由种子、轮次、席位推出，刷新后不变。只把签号交给电脑，不给种子。 */
   const lotOf = (s, round, seat) => G.rng.next((s.seed ^ Math.imul(round * 3 + seat + 1, 0x9e3779b1)) >>> 0).state;
-  const toolOf = (seat, round) => (seat + round) % TOOLS.length;
+  /* first 是甲第一轮用的材料：五轮局从彩砖起，三轮快速局和练习可以从别的起。 */
+  const toolOf = (seat, round, first = 0) => (seat + round + first) % TOOLS.length;
   const targetOf = (s, seat, round) => s.bag[round * players(s) + seat];
   const freshRound = () => ({ works: [], guesses: [] });
   const noPicks = s => Array(players(s)).fill(null);
 
-  function newGame({ seed, mode, id, level = 0, group = 0, deck = null }) {
+  function newGame({ seed, mode, id, level = 0, group = 0, deck = null, len = ROUNDS, first = 0 }) {
     seed = seed >>> 0;
     const bag = makeBag(seed);
-    const s = { v: VERSION, id, mode, level, group, deck: group === MIXED ? deck : null, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
-    s.draft = TOOLS[toolOf(0, 0)].empty();
+    const s = { v: VERSION, id, mode, level, group, deck: group === MIXED ? deck : null, len, first, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
+    s.draft = TOOLS[toolOf(0, 0, first)].empty();
     s.picks = noPicks(s);
     return s;
   }
@@ -57,10 +59,10 @@
     const done = patch => ({ ok: true, state: Object.assign({}, s, patch, { seq: s.seq + 1 }) });
     const now = s.rounds[s.round];
     const record = patch => s.rounds.slice(0, -1).concat([Object.assign({}, now, patch)]);
-    const buildTurn = (seat, round) => ({ phase: 'build', seat, round, history: [], draft: TOOLS[toolOf(seat, round)].empty(), picks: noPicks(s) });
+    const buildTurn = (seat, round) => ({ phase: 'build', seat, round, history: [], draft: TOOLS[toolOf(seat, round, s.first)].empty(), picks: noPicks(s) });
 
     if (s.phase === 'build') {
-      const tool = TOOLS[toolOf(s.seat, s.round)];
+      const tool = TOOLS[toolOf(s.seat, s.round, s.first)];
       /* 电脑整件交上来，真人只能逐步编辑再封存；两条路的合法性检查相同。 */
       if (isBot(s, s.seat) !== (a.type === 'present')) return fail('phase');
       if (a.type === 'edit') {
@@ -91,7 +93,7 @@
         return done({ rounds, picks: noPicks(s), phase: last ? 'reveal' : 'guess', seat: last ? 0 : s.seat + 1 });
       }
     } else if (s.phase === 'reveal' && a.type === 'next') {
-      if (s.round + 1 >= ROUNDS) return done({ phase: 'end' });
+      if (s.round + 1 >= s.len) return done({ phase: 'end' });
       return done(Object.assign(buildTurn(0, s.round + 1), { rounds: s.rounds.concat([freshRound()]) }));
     }
     return fail('phase');
@@ -127,12 +129,12 @@
     const active = s.seat === seat;
     const open = s.phase !== 'build';
     return {
-      id: s.id, seq: s.seq, mode: s.mode, level: s.level, group: s.group, deck: s.deck, round: s.round, phase: s.phase, seat, active,
-      tool: toolOf(seat, s.round), target: targetOf(s, seat, s.round), totals: totals(s),
+      id: s.id, seq: s.seq, mode: s.mode, level: s.level, group: s.group, deck: s.deck, len: s.len, round: s.round, phase: s.phase, seat, active,
+      tool: toolOf(seat, s.round, s.first), target: targetOf(s, seat, s.round), totals: totals(s),
       draft: active && s.phase === 'build' ? s.draft : null,
       canUndo: active && s.phase === 'build' && s.history.length > 0,
       picks: active && s.phase === 'guess' ? s.picks : null,
-      works: open ? s.rounds[s.round].works.map((data, i) => ({ seat: i, tool: toolOf(i, s.round), data })) : []
+      works: open ? s.rounds[s.round].works.map((data, i) => ({ seat: i, tool: toolOf(i, s.round, s.first), data })) : []
     };
   }
 
@@ -143,14 +145,16 @@
       if (!s || s.v !== VERSION || !Object.prototype.hasOwnProperty.call(PLAYERS, s.mode)) return null;
       if (s.level === undefined) s.level = 0;   // 第 2 轮的存档没有这一项
       if (s.group === undefined) s.group = 0;   // 第 3 轮以前只有一组图
+      if (s.len === undefined) { s.len = ROUNDS; s.first = 0; }   // 同上，没有快速局
+      if (!LENGTHS.includes(s.len) || !isInt(s.first, 0, TOOLS.length)) return null;
       if (s.deck === undefined) s.deck = null;   // 第 5 轮以前没有混编
       if (s.group === MIXED ? !(Array.isArray(s.deck) && s.deck.length === CELLS && s.deck.every(i => isInt(i, 0, SCENES)) && new Set(s.deck).size === CELLS) : s.deck !== null) return null;
       if (!isInt(s.level, 0, LEVELS) || !isInt(s.group, 0, GROUPS)) return null;
       if (!isInt(s.seed, 0, 4294967296) || !isInt(s.id, 0, Number.MAX_SAFE_INTEGER) || !isInt(s.seq, 0, Number.MAX_SAFE_INTEGER)) return null;
       const n = players(s), bag = makeBag(s.seed);
       if (JSON.stringify(bag.tokens) !== JSON.stringify(s.bag) || s.rng !== bag.rng) return null;
-      if (!['build', 'guess', 'reveal', 'end'].includes(s.phase) || !isInt(s.round, 0, ROUNDS) || !isInt(s.seat, 0, n)) return null;
-      if (s.phase === 'end' && s.round !== ROUNDS - 1) return null;
+      if (!['build', 'guess', 'reveal', 'end'].includes(s.phase) || !isInt(s.round, 0, s.len) || !isInt(s.seat, 0, n)) return null;
+      if (s.phase === 'end' && s.round !== s.len - 1) return null;
       if ((s.phase === 'guess' && n === 1) || ((s.phase === 'reveal' || s.phase === 'end') && s.seat !== 0)) return null;
       const okPicks = (p, by, full) => Array.isArray(p) && p.length === n &&
         p.every((at, of) => (at === null ? of === by || !full : of !== by && isInt(at, 0, CELLS)));
@@ -160,11 +164,11 @@
         const works = over || s.phase === 'guess' ? n : s.seat;
         const guesses = n === 1 ? 0 : over ? n : s.phase === 'guess' ? s.seat : 0;
         return r && Array.isArray(r.works) && Array.isArray(r.guesses) && r.works.length === works && r.guesses.length === guesses &&
-          r.works.every((d, seat) => TOOLS[toolOf(seat, i)].sealed(d)) && r.guesses.every((p, by) => okPicks(p, by, true));
+          r.works.every((d, seat) => TOOLS[toolOf(seat, i, s.first)].sealed(d)) && r.guesses.every((p, by) => okPicks(p, by, true));
       };
       if (!s.rounds.every(okRound) || !Array.isArray(s.history) || !okPicks(s.picks, s.seat, false)) return null;
       if (s.phase === 'build') {
-        const tool = TOOLS[toolOf(s.seat, s.round)];
+        const tool = TOOLS[toolOf(s.seat, s.round, s.first)];
         if (!tool.valid(s.draft) || s.history.length > HISTORY || !s.history.every(tool.valid)) return null;
       } else if (s.draft !== null || s.history.length) return null;
       return s;
@@ -173,5 +177,5 @@
     }
   }
 
-  G.rules = { GROUPS, SCENES, CELLS, COPIES, ROUNDS, SEATS, coord, makeBag, newGame, players, isBot, botTurn, lotOf, toolOf, targetsOf, apply, scoreRound, resultOf, totals, ranking, view, restore };
+  G.rules = { GROUPS, SCENES, CELLS, COPIES, ROUNDS, LENGTHS, HUMANS, SEATS, coord, makeBag, newGame, players, isBot, botTurn, lotOf, toolOf, targetsOf, apply, scoreRound, resultOf, totals, ranking, view, restore };
 })(globalThis);

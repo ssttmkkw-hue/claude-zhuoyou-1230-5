@@ -75,7 +75,7 @@ figcaption { margin-top: 4px; font-size: 14px; color: var(--soft); }
 .swatch .glyph { width: 40px; height: 40px; flex: none; pointer-events: none; } .six .glyph { width: 100%; }
 .swatch.used { background: var(--press); }
 .swatch.cord { font-size: 15px; } .cord i { display: inline-block; width: 26px; height: 4px; margin-right: 8px; border-radius: 2px; vertical-align: .25em; background: #2f4a86; } .cord.k1 i { background: #b4502f; }
-.row.five { grid-template-columns: repeat(5, 1fr); gap: 6px; } .row.five .btn { padding: 0; } .row.one { grid-template-columns: 1fr; }
+.row.hexa { grid-template-columns: repeat(6, 1fr); gap: 6px; } .row.hexa .btn { padding: 0; } .row.one { grid-template-columns: 1fr; }
 .slots { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-content: center; }
 .slot { display: grid; place-items: center; aspect-ratio: 1; padding: 6px; border: 1.5px dashed var(--soft); border-radius: 6px; font-family: var(--serif); }
 .slot.on { border: 1.5px solid var(--ink); background: #fff; } .slot svg { width: 72%; }
@@ -161,3 +161,12 @@ dialog > * + * { margin-top: 10px; }
 .lesson .lead, .lesson .tip { text-wrap: balance; }
 .lesson.guess .tip { min-height: 3em; font-size: 14px; }
 .lesson .edges .why { display: block; } .foot { margin-top: auto; }
+
+/* 造景时切换电脑的视角：看不到的地方压暗，三档明暗由 --l0 --l1 --l2 给出 */
+.finish { display: grid; grid-template-columns: 104px 1fr; gap: 8px; } .finish .btn { min-height: 50px; padding: 0 4px; }
+.board { position: relative; }
+.board.lit::after { content: ""; position: absolute; inset: 4px; pointer-events: none; border-radius: 3px;
+  background: linear-gradient(rgb(20 32 30 / var(--l0)) 33.3%, rgb(20 32 30 / var(--l1)) 33.3% 66.7%, rgb(20 32 30 / var(--l2)) 66.7%); }
+.stamp.faint { opacity: .35; }
+.materials { display: grid; gap: 6px; } .materials .btn { min-height: 48px; text-align: left; } .materials small { margin-left: .8em; font-size: 13px; color: var(--soft); }
+.sims .marks { margin: 0; color: var(--soft); font-weight: 400; display: block; }

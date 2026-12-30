@@ -83,7 +83,7 @@
         if (!it) return bad('input');
         if (a.op === 'take') return { data: swapIn(d, a.i, null) };
         if (a.op === 'turn') {
-          if (a.by !== STEP && a.by !== -STEP) return bad('input');
+          if (![STEP, -STEP, 90].includes(a.by)) return bad('input');
           if (!kind.turn) return bad('round');
           return { data: swapIn(d, a.i, settle(kind, it.x, it.y, (it.r + a.by + kind.turn) % kind.turn)) };
         }
