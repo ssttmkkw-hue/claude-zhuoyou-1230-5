@@ -17,13 +17,14 @@
   /* 每档是 [中间一排看几成, 不上心的印章算几成]，先粗看后细看。 */
   const pairOf = mids => ({ high: eye('high', '看上边', 0, 1, 0, mids), low: eye('low', '看下边', 2, 0, 1, mids) });
   const LOOKS = pairOf([[0, 0.01], [0.3, 0.2]]);
-  /* 脑子有三代。旧的只比远近，留给第 12 轮以前的存档和同题，免得揭晓过的结果说不通。
+  /* 脑子有四代。旧的只比远近，留给第 12 轮以前的存档和同题，免得揭晓过的结果说不通。
      新的会认线的走向；前几名咬得太紧，或自己那几格几乎没东西可认时，退一步看整幅再定。
-     第三代（第 13 轮）只把细看的余光调轻，粗看不变；造景时长绳草案里适合的改用弯绳。 */
-  const BRAIN = 2, CLOSE = 0.005, FAINT = 0.3;
+     第三代（第 13 轮）只把细看的余光调轻，粗看不变；造景时长绳草案里适合的改用弯绳。
+     第四代（第 15 轮）眼光与第三代相同，只改造景：彩砖顾及两头的眼光，六幅难认的积木换了草案。 */
+  const BRAIN = 3, CLOSE = 0.005, FAINT = 0.3;
   const WHOLE = { keen: 1, zones: Array(9).fill(1), things: () => 1 };
   const keen = looks => Object.fromEntries(Object.entries(looks).map(([k, list]) => [k, list.map(e => Object.assign({ keen: 1 }, e))]));
-  const BRAINS = [LOOKS, keen(LOOKS), keen(pairOf([[0, 0.01], [0.15, 0.1]]))];
+  const THIRD = keen(pairOf([[0, 0.01], [0.15, 0.1]])), BRAINS = [LOOKS, keen(LOOKS), THIRD, THIRD];
   const LEVELS = ['粗看', '细看'];
   /* 乙看上边，丙看下边；甲总是真人。 */
   const eyeOf = (seat, level, brain = BRAIN) => BRAINS[brain][seat === 1 ? 'high' : 'low'][level];
@@ -51,6 +52,22 @@
   const likeness = (tool, data, scene) => compare(tool, data, scene, WHOLE).score;
   const TRIES = 6, KEEP = [0.7, 0.7, 0.7, 0.7, 0.45];   // 印章的好组合少，放宽些才有变化
   const FREE = [0.7, 0.5, 0.5, 0.5, 0.45];
+  /* 彩砖只有颜色可比，挑整幅最像的，常常是上三格或下三格和别的图分不开，两台粗看的电脑都认错。
+     这里每格从贴近原画的几种颜色里选，上中下三行各自选离别的图最远的一组。 */
+  const NEARBY = 0.2, ROWS = [0, 1, 2].map(r => ({ key: 'row', zones: [0, 1, 2].flatMap(k => Array(3).fill(k === r ? 1 : 0)) }));
+  function distinct(wall, target) {
+    const { RGB, apart, ofScene } = G.features, f = ofScene(wall[target]);
+    const picks = f.mean.map((m, z) => {
+      const near = RGB.map((_, k) => k).sort((a, b) => apart(RGB[a], m) - apart(RGB[b], m)), least = apart(RGB[near[0]], m);
+      return near.filter((k, i) => (i < 3 && apart(RGB[k], m) - least < NEARBY) || k === f.most[z]);
+    });
+    return ROWS.flatMap((row, r) => {
+      const [a, b, c] = picks.slice(r * 3, r * 3 + 3), all = a.flatMap(x => b.flatMap(y => c.map(z => [x, y, z])));
+      return all.map(three => ({ three, gap: margin(0, Array(9).fill(0).map((_, z) => (Math.floor(z / 3) === r ? three[z % 3] : 0)), wall, row, target) })).reduce((x, y) => (y.gap > x.gap ? y : x)).three;
+    });
+  }
+  /* 两台粗看的电脑里有几台认得出。 */
+  const readers = (tool, data, wall, target) => [1, 2].filter(by => rank(tool, data, wall, eyeOf(by, 0))[0].at === target).length;
   /* 造景给人看，也给另一台电脑看，所以按整幅画的把握来挑，不用自己那双偏心的眼睛。
      先从两种草案里挑把握大的，把握相近就由签号定；再换几次手势，只收下把握没掉太多的。都不行就照原草案交。 */
   function craft(view, wall, lot) {
@@ -58,7 +75,11 @@
     let st = lot >>> 0;
     const roll = () => { const r = G.rng.next(st); st = r.state; return r.value; };
     const sure = d => margin(tool, d, wall, free ? WHOLE : undefined, target);
-    const plans = G.drafts.of(scene, tool, wall, view.brain > 1).map(data => ({ data, gap: sure(data) })).sort((a, b) => b.gap - a.gap);
+    if (view.brain > 2 && tool === 0) {
+      const d = distinct(wall, target), base = readers(0, G.drafts.of(scene, 0, wall)[0], wall, target);
+      if (readers(0, d, wall, target) > base && (!base || roll() < 0.5)) return d;      // 原来就有一台认得出的，两种画法各占一半，免得次次一样
+    }
+    const plans = G.drafts.of(scene, tool, wall, view.brain > 1, view.brain > 2).map(data => ({ data, gap: sure(data) })).sort((a, b) => b.gap - a.gap);
     const best = plans[0].gap, near = plans.filter((p, i) => !i || p.gap >= best * keep), base = near[Math.floor(roll() * near.length)], was = JSON.stringify(base.data);
     for (let k = 0; k < TRIES; k++) {
       const d = G.drafts.vary(scene, tool, base.data, wall, roll, free);
@@ -83,7 +104,7 @@
     const [a, b] = second && rival.whole ? [top.whole, rival.whole] : [top, rival], next = second ? list[1].whole : list[1];
     let zone = null;
     if (a.zones) { const d = a.zones.map((v, z) => v - b.zones[z]); zone = d.indexOf(Math.max(...d)); }
-    return { list, top, rival, second, scores: [a.score, b.score], hit: top.at === target, zone, tie: Math.abs((second ? top.whole : top).score - next.score) <= TIE };
+    return { data, list, top, rival, second, scores: [a.score, b.score], hit: top.at === target, zone, tie: Math.abs((second ? top.whole : top).score - next.score) <= TIE };
   }
   G.ai = { BRAIN, LEVELS, eyeOf, rank, likeness, craft, guess, move, explain };
 })(globalThis);

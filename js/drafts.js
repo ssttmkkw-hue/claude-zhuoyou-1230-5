@@ -283,11 +283,21 @@
     if (!m.has(scene)) m.set(scene, prints(scene, wall));
     return m.get(scene);
   }
-  function of(scene, tool, wall, bent) {
+  /* 第 15 轮起换掉的积木草案：原来的画法有一台甚至两台电脑认不出，照原样小幅挪动零件调过。旧局与旧同题仍用上面的。 */
+  const TUNED = {
+    院中雪人: [[0, [50, 18, 0], [44, 73, 0], [80, 68, 0], [50, 43, 0], 0], [[50, 33, 15], [51, 11, 75], [46, 77, 0], [82, 67, 0], [46, 47, 0], 0]],
+    鲸游晴海: [[[49, 69, 0], [91, 50, 15], [23, 54, 0], 0, [58, 34, 0], 0], [[48, 76, 0], [88, 53, 15], 0, [73, 48, 180], [59, 31, 0], [31, 66, 0]]],
+    雁过秋山: [[[29, 24, 135], [75, 25, 120], 0, [18, 72, 0], [51, 61, 0], 0], [[64, 23, 30], [17, 36, 45], 0, [78, 71, 0], [44, 63, 0], 0]],
+    屋脊花猫: [[[57, 71, 0], [86, 62, 15], [61, 53, 0], [54, 27, 0], [17, 24, 0], 0], [[52, 73, 0], [88, 57, 0], [63, 59, 0], [56, 28, 0], [20, 24, 0], 0]],
+    屋脊夜枭: [[[52, 71, 0], [95, 40, 0], [58, 32, 0], [82, 60, 0], [21, 24, 0], [61, 51, 0]], [[54, 79, 0], [92, 40, 0], [60, 26, 0], [84, 59, 0], [20, 24, 0], [60, 59, 0]]],
+    列车过桥: [[[27, 56, 165], [75, 45, 15], [88, 67, 0], 0, [58, 18, 0], [40, 61, 0]], [[27, 58, 165], [94, 59, 0], [83, 60, 0], 0, [59, 18, 0], [42, 60, 0]]]
+  };
+  function of(scene, tool, wall, bent, tuned) {
     if (tool === 4) return printsOf(scene, wall).slice(0, 2);
     let c = cache.get(scene);
     if (!c) cache.set(scene, c = []);
     if (bent && tool === 1 && BENDS[scene.key]) return c.bent || (c.bent = of(scene, 1, wall).map((d, i) => bend(d, BENDS[scene.key][i])));
+    if (tuned && tool === 3 && TUNED[scene.key]) return c.tuned || (c.tuned = TUNED[scene.key].map(d => lay(3, d)));
     if (!c[tool]) {
       const t = TRACED[scene.key];
       c[tool] = [() => bricks(scene),
@@ -325,5 +335,5 @@
     }
     return data.reduce((d, it, i) => (it ? TOOLS[tool].edit(d, { op: 'put', i, x: it.x + dx + off(1), y: it.y + dy + off(1) }).data || d : d), data);
   }
-  G.drafts = { of, vary };
+  G.drafts = { of, vary, TUNED };
 })(globalThis);

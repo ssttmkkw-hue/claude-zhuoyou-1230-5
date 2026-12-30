@@ -80,8 +80,8 @@
     return a.map((_, i) => { let t = 0; k.forEach((u, dx) => k.forEach((v, dy) => { t += u * v * at(i % FINE + dx - 1, Math.floor(i / FINE) + dy - 1); })); return t; });
   }
 
-  /* 一项比对：每条记录 [区, 得分 0–1, 分量]，汇成九区的得分与分量。 */
-  function tallyUp(share, rows) {
+  /* 一项比对写成 [份额, 逐条记录]，每条记录是 [区, 得分 0–1, 分量]；再汇成九区的得分与分量。 */
+  function tallyUp([share, rows]) {
     const got = nine(), all = nine();
     rows.forEach(([z, v, w = 1]) => { got[z] += v * w; all[z] += w; });
     return { share, got, all };
@@ -90,19 +90,19 @@
 
   const filled = new WeakMap();       // 一堆积木要和九幅图比，占用格只算一次
   const COMPARE = {
-    brick: (d, f) => [tallyUp(1, d.map((c, z) => [z, 1 - apart(RGB[c], f.mean[z])]))],
+    brick: (d, f) => [[1, d.map((c, z) => [z, 1 - apart(RGB[c], f.mean[z])])]],
     cord: (d, f) => trace(TOOLS[1].shapes(d), f, 1),
     stick(d, f) {
       const s = TOOLS[2].shapes(d), stones = s.filter(x => x.t === 'circle'), gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
       const lone = (from, to) => from.map(a => [zoneOf(a.x, a.y), close(nearest(to, b => gap(a, b)), DOT_REACH)]);
       const none = !stones.length && !f.dots.length;
-      return trace(s.filter(x => x.t === 'line'), f, 1 - DOT_SHARE).concat(none ? [tallyUp(DOT_SHARE, [[4, 1]])]
-        : [tallyUp(DOT_SHARE / 2, lone(stones, f.dots)), tallyUp(DOT_SHARE / 2, lone(f.dots, stones))]);
+      return trace(s.filter(x => x.t === 'line'), f, 1 - DOT_SHARE).concat(none ? [[DOT_SHARE, [[4, 1]]]]
+        : [[DOT_SHARE / 2, lone(stones, f.dots)], [DOT_SHARE / 2, lone(f.dots, stones)]]);
     },
     block(d, f) {
       let a = filled.get(d);
       if (!a) filled.set(d, a = shares(raster(TOOLS[3].shapes(d)).map(k => k >= 0)));
-      return [tallyUp(1, a.map((v, i) => { const w = (v + f.shares[i]) / 2; return [zoneOf((i % FINE + 0.5) * 100 / FINE, (Math.floor(i / FINE) + 0.5) * 100 / FINE), w ? Math.min(v, f.shares[i]) / w : 0, w]; }))];
+      return [[1, a.map((v, i) => { const w = (v + f.shares[i]) / 2; return [zoneOf((i % FINE + 0.5) * 100 / FINE, (Math.floor(i / FINE) + 0.5) * 100 / FINE), w ? Math.min(v, f.shares[i]) / w : 0, w]; })]];
     }
   };
   /* 描得准不准：线上的点离画面轮廓多近。描得全不全：显著轮廓离线多近。各占一半。 */
@@ -114,7 +114,7 @@
         for (let k = 0; k < n; k++) { const x = s.p[i - 2] + dx * (k + 0.5) / n, y = s.p[i - 1] + dy * (k + 0.5) / n; on.push([zoneOf(x, y), close(f.reach[indexAt(x, y)], REACH)]); }
       }
     });
-    return [tallyUp(share / 2, on), tallyUp(share / 2, f.outline.map(g => [g.z, close(nearest(lines, s => distance(s, g.x, g.y)), REACH)]))];
+    return [[share / 2, on], [share / 2, f.outline.map(g => [g.z, close(nearest(lines, s => distance(s, g.x, g.y)), REACH)])]];
   }
 
   /* 认结构：不光看线离轮廓近不近，还看走向合不合。斜的帆不会因为横穿几根竹子就得分。 */
@@ -133,10 +133,10 @@
       }
     });
     const fits = segs.map(s => Array.from({ length: WAYS + 1 }, (_, w) => along(s.a, w - 1)));
-    return [tallyUp(share / 2, on), tallyUp(share / 2, f.outline.map((g, k) => [g.z, segs.reduce((b, s, j) => {
+    return [[share / 2, on], [share / 2, f.outline.map((g, k) => [g.z, segs.reduce((b, s, j) => {
       const t = Math.max(0, Math.min(1, ((g.x - s.x0) * s.dx + (g.y - s.y0) * s.dy) / s.q));
       return Math.max(b, close(Math.max(0, Math.hypot(g.x - s.x0 - t * s.dx, g.y - s.y0 - t * s.dy) - s.half), REACH) * fits[j][f.ways[k] + 1]);
-    }, 0)]))];
+    }, 0)])]];
   }
   const KEEN = {
     cord: (d, f) => follow(TOOLS[1].shapes(d), f, 1),
@@ -144,7 +144,7 @@
     block(d, f) {
       COMPARE.block(d, f);
       let a = melted.get(d); if (!a) melted.set(d, a = soften(filled.get(d)));
-      return [tallyUp(1, a.map((v, i) => { const w = (v + f.soft[i]) / 2; return [zoneOf((i % FINE + 0.5) * 100 / FINE, (Math.floor(i / FINE) + 0.5) * 100 / FINE), w ? Math.min(v, f.soft[i]) / w : 0, w]; }))];
+      return [[1, a.map((v, i) => { const w = (v + f.soft[i]) / 2; return [zoneOf((i % FINE + 0.5) * 100 / FINE, (Math.floor(i / FINE) + 0.5) * 100 / FINE), w ? Math.min(v, f.soft[i]) / w : 0, w]; })]];
     }
   };
   const melted = new WeakMap();
@@ -155,7 +155,7 @@
     const how = keen && KEEN[key] ? 1 : 0;
     let m = seen[how].get(data);
     if (!m) seen[how].set(data, m = new Map());
-    if (!m.has(scene)) m.set(scene, (how ? KEEN : COMPARE)[key](data, f));
+    if (!m.has(scene)) m.set(scene, (how ? KEEN : COMPARE)[key](data, f).map(tallyUp));
     return m.get(scene);
   }
 
@@ -175,5 +175,22 @@
     return { score: zones.reduce((a, b) => a + b), zones };
   }
 
-  G.features = { RGB, ofScene, compare, apart };
+  /* 给人看的明细，整幅按认结构的那套比（长绳、棍石、积木）：
+     want 是原景里该有的每一处 { x, y, z, got 描到几成, w 分量 }；lack 与 stray 是九区各因为缺了、多了而丢掉的分。 */
+  function detail(tool, data, scene) {
+    const f = ofScene(scene), key = TOOLS[tool].key, rows = KEEN[key](data, f), lack = nine(), stray = nine();
+    const lose = (to, [share, list]) => { const all = list.reduce((t, [, , w = 1]) => t + w, 0); list.forEach(([z, v, w = 1]) => { to[z] += share * (1 - v) * w / all; }); };
+    if (key === 'block') {
+      const mine = melted.get(data), mid = v => (v + 0.5) * 100 / FINE, all = rows[0][1].reduce((t, r) => t + r[2], 0);
+      const want = mine.map((v, i) => { const w = f.soft[i], z = rows[0][1][i][0]; (v < w ? lack : stray)[z] += Math.abs(v - w) / 2 / all; return { x: mid(i % FINE), y: mid(Math.floor(i / FINE)), z, got: w ? Math.min(v, w) / w : 1, w }; }).filter(p => p.w);
+      return { want, lack, stray };
+    }
+    lose(stray, rows[0]); lose(lack, rows[1]);
+    const want = rows[1][1].map(([z, got], i) => ({ x: f.outline[i].x, y: f.outline[i].y, z, got, w: 1 }));
+    /* 日月这样的圆，放一颗石子就算描到，不必再绕一圈。 */
+    if (rows.length > 3) { lose(stray, rows[2]); lose(lack, rows[3]); rows[3][1].forEach(([, got], i) => { const o = f.dots[i]; want.forEach(p => { if (Math.hypot(p.x - o.x, p.y - o.y) < o.r + 4) p.got = Math.max(p.got, got); }); }); }
+    return { want, lack, stray };
+  }
+
+  G.features = { RGB, ofScene, compare, detail, apart };
 })(globalThis);

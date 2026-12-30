@@ -297,3 +297,16 @@ dialog > * + * { margin-top: 10px; }
 .duel .edges li { grid-template-columns: 28px 1fr auto; } .duel .edges li > b { color: var(--ink); font: 700 18px/1.3 var(--serif); } .duel .edges li > span > span { display: block; } .duel .edges li + li { border-top: 1px solid var(--rule); } .duel .edges em { color: var(--ink); font-weight: 600; }
 .duel .edges .miss { color: var(--soft); }
 @media (min-width: 900px) and (min-height: 560px) { #app.duel.reveal { max-width: 860px; } .duelpics { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); } }
+
+/* 第 15 轮：极简提示与回到最像、照着改的话、多人开局、辨析训练 */
+.finish.hints { grid-template-columns: 60px auto minmax(0, 1fr); } .hints [hidden] { display: none; } .hints [hidden] + .seal { grid-column: 2 / 4; } .hints [data-lean="peak"] { padding: 0 8px; font-variant-numeric: tabular-nums; }
+.btn.wide { width: 100%; }
+.spotted { position: relative; } .spotcell { position: absolute; width: 33.4%; height: 33.4%; border: 3px solid #ffd76a; outline: 1.5px solid var(--ink); border-radius: 3px; }
+.tiers { padding-left: 1.3em; display: grid; gap: 8px; font-size: 15px; } .tiers li { text-wrap: pretty; } .tiers .locked { color: var(--soft); } .tiers .btn { display: block; width: 100%; margin-top: 6px; }
+.mend { display: block; margin-top: 4px; color: var(--ink); }
+.kits { list-style: none; padding: 0; display: grid; gap: 6px; } .kits li { display: grid; grid-template-columns: 3.4em 1fr; align-items: center; gap: 8px; padding: 6px 10px; border: 1.5px solid var(--rule); border-radius: 6px; font-size: 15px; } .kits b { font: 700 18px/1.3 var(--serif); } .kits small { display: block; font: 400 12px/1.2 var(--sans); color: var(--soft); }
+.mixups li { display: block; } .mixups .btn { width: 100%; display: grid; grid-template-columns: 84px 84px 1fr; gap: 6px; align-items: center; padding: 5px; } .mixups .card { display: block; } .mixups .btn > span:last-child { text-align: right; padding-right: 6px; } .mixups small { display: block; font-size: 13px; color: var(--soft); }
+.drill { --d: min(100vw - 24px, 300px, max(150px, 100dvh - 390px)); } .drillpiece { width: var(--d); margin: 0 auto; } .drill .duo { grid-template-columns: repeat(2, minmax(0, min(200px, 100dvh - 410px))); justify-content: center; }
+.clue { min-height: 3em; text-align: center; text-wrap: balance; } .clue b { display: block; } .clue .hit { color: #1f5b2a; } .clue .miss { color: #a03c1f; } .drill.ask .btn.main { margin-top: auto; }
+.drill .card:disabled { color: inherit; } .drill .card.mine { color: #fff; }
+.drillwrong { list-style: none; padding: 0; display: grid; gap: 8px; } .drillwrong li { display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: center; font-size: 14px; } .drillwrong strong { display: block; font: 700 17px/1.4 var(--serif); } .drillwrong .brick b { display: none; }

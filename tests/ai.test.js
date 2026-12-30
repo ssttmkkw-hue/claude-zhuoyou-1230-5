@@ -242,9 +242,9 @@ test('照着画却画偏、画大画小、手抖的作品：新比对法比旧�
 
 test('比对法分代：旧存档与旧同题照旧法，新局用新法，坏值不采用', () => {
   const s = start(5), old = clone(s); assert.equal(s.brain, ai.BRAIN); delete old.brain; assert.equal(rules.restore(JSON.stringify(old)).brain, 0);
-  assert.equal(rules.restore(JSON.stringify({ ...s, brain: 3 })), null); assert.equal(rules.view(s, 0).brain, 2);
+  assert.equal(rules.restore(JSON.stringify({ ...s, brain: 4 })), null); assert.equal(rules.view(s, 0).brain, 3);
   ['store', 'daily'].forEach(f => require('../js/' + f + '.js')); const { daily } = globalThis.JG;
-  assert.equal(daily.setup('2026-12-31').brain, 0); assert.equal(daily.setup('2027-01-01').brain, 1); assert.equal(daily.setup('2027-01-02').brain, 1); assert.equal(daily.setup('2027-01-03').brain, 2);
+  assert.equal(daily.setup('2026-12-31').brain, 0); assert.equal(daily.setup('2027-01-01').brain, 1); assert.equal(daily.setup('2027-01-02').brain, 1); assert.equal(daily.setup('2027-01-03').brain, 2); assert.equal(daily.setup('2027-01-06').brain, 2); assert.equal(daily.setup('2027-01-07').brain, 3);
 });
 
 test('第三代只动细看与长绳草案：粗看的眼光与第二代逐项相同；弯绳草案只多了弧线，认得更准，旧局不用', () => {

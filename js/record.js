@@ -85,5 +85,5 @@
       any: r.works.length + r.guesses.length + r.games.length > 0
     };
   }
-  G.record = { KEY, note, digest, clear };
+  G.record = { KEY, ENOUGH, note, digest, clear };
 })(globalThis);
