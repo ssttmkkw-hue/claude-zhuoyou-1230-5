@@ -69,11 +69,11 @@ async function main() {
     const key = async (k, code) => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: code, text: k === 'Enter' ? '\r' : undefined }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: code }); await sleep(30); };
     let shotSize = '';
     const shot = async n => { if (!SHOTS) return; await sleep(200); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `${shotSize}-${n}.png`), Buffer.from((await send('Page.captureScreenshot')).data, 'base64')); };
-    /* 可见按钮至少 44×44、不出横向边界、同层按钮互不重叠。 */
+    /* 可见按钮至少 44×44（揭晓动画位移途中会量出 43.999…，放过这点浮点误差）、不出横向边界、同层按钮互不重叠。 */
     const layout = async (name, noScroll) => {
       const r = await js(`(()=>{const top=document.querySelector('dialog[open]')||document.getElementById('app');
         const b=[...top.querySelectorAll('button')].filter(e=>e.checkVisibility()).map(e=>[e.getBoundingClientRect(),e.textContent.trim()||e.getAttribute('aria-label')]);
-        const bad=b.filter(([r])=>r.width<44||r.height<44||r.left<0||r.right>innerWidth+.5).map(x=>x[1]);
+        const bad=b.filter(([r])=>r.width<43.99||r.height<43.99||r.left<0||r.right>innerWidth+.5).map(x=>x[1]);
         for(let i=0;i<b.length;i++)for(let j=0;j<i;j++){const p=b[i][0],q=b[j][0];if(p.left<q.right-.5&&q.left<p.right-.5&&p.top<q.bottom-.5&&q.top<p.bottom-.5)bad.push(b[i][1]+' 压住 '+b[j][1])}
         const d=document.documentElement;return{bad,x:Math.max(d.scrollWidth-innerWidth,top.scrollWidth-top.clientWidth),y:d.scrollHeight-innerHeight}})()`);
       assert.deepEqual(r.bad, [], name); assert.ok(r.x <= 0, name + ' 横向滚动 ' + r.x);
@@ -221,6 +221,9 @@ async function main() {
       await pull([24, 44], [30, 20]); near((await draft())[0][1], [30, 20]); await tapAt(76, 44); await tapAt(70, 20); near((await draft())[0][2], [70, 20]);
       d = await draft(); await pull([30, 20], [30, 60], true); assert.deepEqual(await draft(), d);
       await tap('[data-tray="1"]'); await pull([20, 90], [30, 86]); near((await draft())[1][0], [30, 86]); assert.match(await text('.seal'), /绳二还差 3 个点/);
+      /* 拉弯：点数不够时按不动；只弯选中的那条，绳点不动；一次撤销还原；弯着也能移点，刷新后还是弯的。 */
+      { const d0 = await draft(), off = () => js(`document.querySelector('[data-ed=bend]').disabled`); assert.equal(await off(), true); await tap('[data-tray="0"]'); assert.equal(await off(), false); await tap('[data-ed=bend]'); const d1 = await draft(); assert.deepEqual(d1, [[[...d0[0][0], 1], ...d0[0].slice(1)], d0[1]]); assert.equal(await text('[data-ed=bend]'), '拉直'); await layout('弯绳台', true);
+        assert.ok(await js(`document.querySelector('.canvas polyline').points.numberOfItems`) > 20); await tap('[data-ed=undo]'); assert.deepEqual(await draft(), d0); assert.equal(await text('[data-ed=bend]'), '拉弯'); await tap('[data-ed=bend]'); await pull(d0[0][0], [16, 70]); near((await draft())[0][0], [16, 70]); assert.equal((await draft())[0][0][2], 1); await tap('[data-tray="1"]'); }
       await tapAt(45, 80); await tapAt(60, 90); await tapAt(80, 84); await shot('cord'); await seal(); await twice('[data-act=next]'); done('长绳：续点、拖点、点选移点，满四点拒绝，半条不能封存');
 
       await layout('棍石台', true);
@@ -403,7 +406,7 @@ async function main() {
       for (let r = 0; r < 3; r++) { const s = await saved(); assert.equal(await js(`document.querySelectorAll('.clock').length`), 0); await build((r + s.first) % 5, s.bag[r * 3]); await tap('.seal'); await tap('[data-yes]'); await settle('guess'); for (const o of [1, 2]) { await tap(`[data-at="${s.bag[r * 3 + o]}"]`); await tap('[data-act=confirm]'); await sleep(450); } await tap('[data-yes]'); await settle('reveal'); await sleep(1800); sum += await hits(); assert.equal(parseInt(await text('.team strong')), sum);
         for (const k of [0, 1, 2]) { await tap(`[data-card="${r},${k}"]`); await face(); if (SHOTS && w === 390 && r < 2) for (const f of [0, 1]) { await tap(`[data-face="${f}"]`); fs.writeFileSync(path.join(SHOTS, `card-t${(s.first + r + k) % 5}-${f}.png`), Buffer.from((await face())[3].split(',')[1], 'base64')); } await tap('#card [data-close]'); }
         await twice('[data-act=next]'); }
-      assert.equal(await text('h1'), '合作成绩'); await layout('合作成绩'); await shot('end'); assert.equal(await js(`document.querySelectorAll('.rank').length`), 0); assert.equal(await js(`document.querySelectorAll('.gauge .got').length`), [11, 13, 15].filter(g => sum >= g).length); assert.doesNotMatch(await text('#app'), /undefined|NaN/);
+      assert.equal(await text('h1'), '合作成绩'); await layout('合作成绩'); await shot('end'); assert.equal(await js(`document.querySelectorAll('.rank').length`), 0); assert.equal(await js(`document.querySelectorAll('.gauge .got').length`), [12, 14, 15].filter(g => sum >= g).length); assert.doesNotMatch(await text('#app'), /undefined|NaN/);
       assert.equal(await js(`JSON.parse(localStorage.getItem('jiuge-zaojing:record')).games.length`), 0); await tap('[data-act=again]'); await sleep(450); assert.equal((await saved()).coop, true); done(`合作三轮：全队 ${sum} / 18，星数与门槛相符，不进名次记录，重开仍是合作`);
       await tap('[data-act=home]'); await sleep(450); await solo(0); await build(0, (await saved()).bag[0]); await seal(); await layout('练习对照'); await shot('solo'); await tap('[data-card]'); await tap('[data-face="1"]'); assert.match((await face())[2], /乙(认出来了|认成).+丙(认出来了|认成)/); await shot('card-solo'); await tap('#card [data-close]');
     }

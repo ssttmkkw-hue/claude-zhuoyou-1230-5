@@ -20,7 +20,7 @@
 
   const PACK = {
     brick: { out: d => d, take: next => Array.from({ length: 9 }, next) },
-    cord: { out: d => d.flatMap(c => [c.length].concat(c.flat())), take: next => [0, 1].map(() => Array.from({ length: Math.min(next(), 4) }, () => [next(), next()])) },
+    cord: { out: d => d.flatMap(c => [c.length + (tools.isBent(c) ? 8 : 0)].concat(c.flatMap(p => p.slice(0, 2)))), take: next => [0, 1].map(() => { const n = next(); return Array.from({ length: Math.min(n & 7, 4) }, (_, k) => (k === 0 && n & 8 ? [next(), next(), 1] : [next(), next()])); }) },
     loose: {
       out: d => d.flatMap(it => (it ? [it.s ? 2 : 1, it.x, it.y, it.r / STEP] : [0])),
       take: (next, n) => Array.from({ length: n }, () => { const f = next(); return f ? Object.assign({ x: next(), y: next(), r: next() * STEP }, f === 2 && { s: 1 }) : null; })

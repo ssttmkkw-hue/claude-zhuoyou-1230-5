@@ -77,6 +77,19 @@ test('长绳：四点成绳，半条、过短、第五点都不行，可只用�
   no(dot, { type: 'seal' }, 'incomplete');
 });
 
+test('弯绳：绳点不动，弧线穿过每个绳点且留在台内；移点不变直，来回两次还原；坏标记不收', () => {
+  const C = TOOLS[1], bend = (d, i = 0) => C.edit(d, { op: 'bend', i }), points = [[10, 70], [30, 40], [70, 40], [90, 70]], d = [points, []];
+  const b = bend(d).data; assert.deepEqual(b, [[[10, 70, 1], [30, 40], [70, 40], [90, 70]], []]); assert.ok(C.sealed(b)); assert.deepEqual(bend(b).data, d);
+  assert.deepEqual(C.shapes(d)[0].p, points.flat());
+  const through = c => { const p = C.shapes([c, []])[0].p; assert.ok(p.every(v => Number.isFinite(v) && v >= 2 && v <= 98)); const at = p.reduce((a, v, i) => (i % 2 ? a : a.concat([[v, p[i + 1]]])), []); c.forEach(q => assert.ok(at.some(k => k[0] === q[0] && k[1] === q[1]))); return at; };
+  assert.ok(Math.min(...through(b[0]).map(q => q[1])) < 39, '拱顶高过两个绳点');
+  /* 贴边、重合、首尾相接都算得出来。 */
+  through([[2, 2, 1], [98, 2], [98, 98], [2, 98]]); through([[50, 50, 1], [50, 50], [50, 50], [90, 50]]); through([[20, 20, 1], [80, 20], [50, 80], [20, 20]]);
+  const moved = C.edit(b, { op: 'put', i: 0, p: 0, x: 5, y: 60 }).data; assert.deepEqual(moved[0][0], [5, 60, 1]); assert.deepEqual(C.edit(b, { op: 'put', i: 0, p: 2, x: 60, y: 30 }).data[0].slice(0, 3), [[10, 70, 1], [30, 40], [60, 30]]);
+  assert.equal(bend([points.slice(0, 2), []]).error, 'input'); assert.equal(bend(d, 1).error, 'input'); assert.equal(bend(d, 2).error, 'input');
+  for (const c of [[[10, 70, 0]], [[10, 70, 2]], [[10, 70, true]], [[10, 70, 1, 1]], [[10, 70], [30, 40, 1]]]) assert.equal(C.valid([c, []]), false);
+});
+
 test('棍石与积木：整件留在画布内，旋转成圈，空台不可封存', () => {
   for (const k of [2, 3]) {
     const s0 = bench(k), kinds = TOOLS[k].kinds;

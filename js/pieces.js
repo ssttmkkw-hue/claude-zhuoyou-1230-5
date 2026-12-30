@@ -17,7 +17,7 @@
     const t = TOOLS[tool];
     if (t.key === 'brick') return '彩砖作品：' + d.map(c => c === null ? '空' : BRICKS[c].name).join('、');
     if (t.key === 'stamp') return '印章作品：' + d.map(i => STAMPS[i]).join('、');
-    if (t.key === 'cord') return '长绳作品：' + (d.map((c, i) => c.length && `${G.tools.CORD_NAMES[i]}依次经过${c.map(p => place(p[0], p[1])).filter((p, k, a) => p !== a[k - 1]).join('、')}`).filter(Boolean).join('；') || '空');
+    if (t.key === 'cord') return '长绳作品：' + (d.map((c, i) => c.length && `${G.tools.CORD_NAMES[i]}${G.tools.isBent(c) ? '弯成弧线，' : ''}依次经过${c.map(p => place(p[0], p[1])).filter((p, k, a) => p !== a[k - 1]).join('、')}`).filter(Boolean).join('；') || '空');
     return `${t.name}作品：` + (d.map((it, i) => it && `${G.tools.formOf(t.kinds[i], it).name}在${place(it.x, it.y)}${long(t.kinds[i]) === null ? '' : lean((it.r + long(t.kinds[i])) % 180)}`).filter(Boolean).join('、') || '空');
   }
   function html(tool, d) {

@@ -110,6 +110,25 @@
 
   /* ---------- 五套材料，顺序即轮转环 ---------- */
   const cordLength = c => c.reduce((t, p, i) => t + (i ? Math.hypot(p[0] - c[i - 1][0], p[1] - c[i - 1][1]) : 0), 0);
+  /* 弯绳：第一个点多带一个 1，如 [x, y, 1]；不带的是折线，旧存档因此照常有效。
+     弧线穿过每个绳点（向心 Catmull-Rom，间距悬殊也不打圈），画面与比对都用同一串短线。 */
+  const isBent = c => !!(c[0] && c[0][2]);
+  const spot = (c, k, x, y) => swapIn(c, k, k === 0 && isBent(c) ? [x, y, 1] : [x, y]);
+  const BEND = 8;
+  function curve(c) {
+    const out = [], n = c.length, mix = (a, b, ta, tb, t) => (tb - ta < 1e-6 ? b : [0, 1].map(k => (a[k] * (tb - t) + b[k] * (t - ta)) / (tb - ta)));
+    const mirror = (a, b) => [2 * a[0] - b[0], 2 * a[1] - b[1]], gap = (a, b) => Math.sqrt(Math.hypot(a[0] - b[0], a[1] - b[1]));
+    const put = p => out.push(...p.slice(0, 2).map(v => +Math.max(2, Math.min(98, v)).toFixed(1)));
+    put(c[0]);
+    for (let i = 1; i < n; i++) {
+      const b = c[i - 1], d = c[i], a = c[i - 2] || mirror(b, d), e = c[i + 1] || mirror(d, b), t1 = gap(a, b), t2 = t1 + gap(b, d), t3 = t2 + gap(d, e);
+      for (let k = 1; k <= BEND; k++) {
+        const t = t1 + (t2 - t1) * k / BEND, p = mix(a, b, 0, t1, t), q = mix(b, d, t1, t2, t), r = mix(d, e, t2, t3, t);
+        put(k === BEND ? d : mix(mix(p, q, 0, t2, t), mix(q, r, t1, t3, t), t1, t2, t));
+      }
+    }
+    return out;
+  }
   const TOOLS = [
     {
       key: 'brick', name: '彩砖', tip: '六色砖填满九格',
@@ -131,10 +150,10 @@
       shapes: d => d.map((c, i) => c === null ? null : { t: 'rect', c, x: i % 3 * 100 / 3, y: Math.floor(i / 3) * 100 / 3, w: 100 / 3, h: 100 / 3 }).filter(Boolean)
     },
     {
-      key: 'cord', name: '长绳', tip: '一两条绳，每条四个点',
+      key: 'cord', name: '长绳', tip: '一两条绳，每条四点，可弯',
       empty: () => Array(CORDS).fill(null).map(() => []),
       valid: d => Array.isArray(d) && d.length === CORDS && d.every(c => Array.isArray(c) && c.length <= POINTS &&
-        c.every(p => Array.isArray(p) && p.length === 2 && isInt(p[0], 2, 99) && isInt(p[1], 2, 99))),
+        c.every((p, k) => Array.isArray(p) && (p.length === 2 || (p.length === 3 && k === 0 && p[2] === 1)) && isInt(p[0], 2, 99) && isInt(p[1], 2, 99))),
       missing(d) {
         if (!d.some(c => c.length)) return '至少拉一条绳';
         for (let i = 0; i < CORDS; i++) {
@@ -147,14 +166,16 @@
         if (!isInt(a.i, 0, CORDS)) return bad('input');
         const c = d[a.i];
         if (a.op === 'take') return c.length ? { data: swapIn(d, a.i, []) } : bad('input');
+        /* 折线与弧线互换，绳点不动。两个点以内看不出差别，不让换。 */
+        if (a.op === 'bend') return c.length > 2 ? { data: swapIn(d, a.i, [isBent(c) ? c[0].slice(0, 2) : c[0].concat(1)].concat(c.slice(1))) } : bad('input');
         if (a.op !== 'put' || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return bad('input');
         const fit = v => Math.max(2, Math.min(98, Math.round(v)));
         const p = [fit(a.x), fit(a.y)];
         /* 不带 p 是续一个点，带 p 是移动已有的点。 */
         if (a.p === undefined || a.p === null) return c.length < POINTS ? { data: swapIn(d, a.i, c.concat([p])) } : bad('full');
-        return isInt(a.p, 0, c.length) ? { data: swapIn(d, a.i, swapIn(c, a.p, p)) } : bad('input');
+        return isInt(a.p, 0, c.length) ? { data: swapIn(d, a.i, spot(c, a.p, p[0], p[1])) } : bad('input');
       },
-      shapes: d => d.map((c, i) => c.length > 1 && { t: 'line', c: ['#2f4a86', '#b4502f'][i], w: 3, p: c.flat() }).filter(Boolean)
+      shapes: d => d.map((c, i) => c.length > 1 && { t: 'line', c: ['#2f4a86', '#b4502f'][i], w: 3, p: isBent(c) ? curve(c) : c.flat() }).filter(Boolean)
     },
     looseTool('stick', '棍石', STICKS, '四棍长短任选加四石，可剩'),
     looseTool('block', '积木', BLOCKS, '六块可叠，不必用完'),
@@ -197,5 +218,5 @@
     return inside ? 0 : Math.max(0, best - (s.w || 0) / 2);
   }
 
-  G.tools = { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, formOf, partShape, distance };
+  G.tools = { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, isBent, formOf, partShape, distance };
 })(globalThis);

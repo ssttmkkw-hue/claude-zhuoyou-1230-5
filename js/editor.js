@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const G = (root.JG = root.JG || {});
-  const { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, formOf, partShape, distance } = G.tools;
+  const { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, isBent, formOf, partShape, distance } = G.tools;
   const { draw } = G.shape;
   const DRAG_START = 9;     // 手指移动超过这个距离才算拖拽
   const FINGER = 20;        // 选取细小零件时放宽的像素
@@ -47,7 +47,7 @@
     } else if (k === 'cord') {
       ctx.el.innerHTML = `${canvas('回车放点，空格换点，方向键移动选中的点')}
         <div class="palette two" role="group" aria-label="绳子">${CORD_NAMES.map((n, i) => `<button class="swatch cord k${i}" data-tray="${i}"><i></i>${n}<small></small></button>`).join('')}</div>
-        <div class="row three tools">${btn('take', '收绳')}${undo}</div>`;
+        <div class="row four tools">${btn('bend', '拉弯')}${btn('take', '收绳')}${undo}</div>`;
     } else if (loose()) {
       const stick = k === 'stick', groups = stick ? [0, SHORT, 4] : T().kinds.map((_, i) => i), form = i => (i === SHORT ? T().kinds[0].short : T().kinds[i]);
       ctx.el.innerHTML = `${canvas('回车放下零件，空格换选零件，方向键移动')}
@@ -85,6 +85,7 @@
         press('[data-tray]', e => +e.dataset.tray === sel.i);
         d.forEach((c, i) => { $(`[data-tray="${i}"] small`).textContent = `${c.length}/${POINTS} 点`; });
         $('[data-ed="take"]').disabled = !d[sel.i].length;
+        const b = $('[data-ed="bend"]'); b.disabled = d[sel.i].length < 3; b.textContent = isBent(d[sel.i]) ? '拉直' : '拉弯'; b.setAttribute('aria-label', `把${CORD_NAMES[sel.i]}${b.textContent}`);
       } else {
         const on = sel !== null && d[sel];
         press('[data-tray]', e => sel !== null && (k === 'stick' ? groupOf(sel, d[sel]) : sel) === +e.dataset.tray);
@@ -227,6 +228,7 @@
     else if (ed === 'clear') { if (!send({ op: 'clear' })) ctx.toast('已清空，可以撤销'); }
     else if (ed === 'erase') { sel = sel === 'erase' ? null : 'erase'; patch(); }
     else if (ed === 'take') { if (T().key === 'cord') sel.p = null; send({ op: 'take', i: T().key === 'cord' ? sel.i : sel }); }
+    else if (ed === 'bend') send({ op: 'bend', i: sel.i });
     else if (ed === 'size') { short = !ctx.draft()[sel].s; send({ op: 'size', i: sel }); }   // 接着放的木棍也跟着用这个长短
     else if (ed) send({ op: 'turn', i: sel, by: { left: -STEP, right: STEP, quarter: 90 }[ed] });
     return true;

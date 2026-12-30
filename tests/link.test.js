@@ -28,6 +28,7 @@ test('谜面链接：四组与混编、五种材料的每份草案原样来回�
     for (let tool = 0; tool < 5; tool++) wall.forEach((s, target) => drafts.of(s, tool, wall).forEach((data, k) => { const o = { group, deck, tool, data, target, bot: !!k }, c = link.encode(o); assert.match(c, /^[\w-]+$/); assert.deepEqual(link.decode(c), o); assert.equal(link.encode(o), c); long = Math.max(long, c.length); n++; })); }
   const full = { group: 2, deck: decks[0], tool: 2, target: 8, bot: false, data: [0, 1, 2, 3].map(i => ({ x: 50, y: 20 + i, r: 165, s: 1 })).concat([0, 1, 2, 3].map(i => ({ x: 9, y: 9 + i, r: 0 }))) };
   assert.deepEqual(link.decode(link.encode(full)), full); const one = { ...full, tool: 1, data: [[], [[2, 2], [98, 98], [50, 2], [2, 50]]] }; assert.deepEqual(link.decode(link.encode(one)), one);
+  const bent = { ...one, data: [[[9, 9, 1], [20, 30], [40, 9], [60, 60]], [[2, 2, 1], [98, 98], [50, 2], [2, 50]]] }; assert.deepEqual(link.decode(link.encode(bent)), bent); assert.match(pieces.label(1, bent.data), /绳一弯成弧线，依次经过左上/);
   assert.equal(n, 540); assert.ok(link.encode(full).length <= 80); console.log(`最长的谜面 ${Math.max(long, link.encode(full).length)} 个字`);
 });
 
