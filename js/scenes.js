@@ -44,12 +44,12 @@
         bold(poly(W, 72, 12, 91, 40, 82, 36, 75, 46, 66, 36, 54, 42)), bold(poly(W, 30, 30, 45, 50, 36, 47, 30, 55, 23, 47, 14, 52)),
         poly(W, 0, 72, 30, 66, 62, 74, 100, 67, 100, 100, 0, 100)],
       main: [poly(N, 14, 66, 23, 90, 5, 90), rect(B, 12, 90, 4, 5), poly(N, 84, 70, 91, 89, 77, 89), rect(B, 82, 89, 4, 5)] },
-    { key: '夜渡小舟', name: '夜渡小舟', things: '月亮 水 船',
+    { key: '夜渡小舟', name: '夜渡小舟', things: '月亮 星 水 船 灯',
       sky: [fill(I), bold(circle(W, 78, 20, 11)), circle(I, 73, 17, 9), ...[[14, 14], [34, 24], [50, 10], [22, 38], [60, 34]].map(p => bold(circle(W, p[0], p[1], 1.6)))],
       land: [rect(S, 0, 62, 100, 38), rect(I, 8, 88, 26, 3), rect(I, 58, 92, 30, 3), rect(W, 70, 70, 18, 3)],
       main: [poly(B, 16, 66, 74, 66, 63, 80, 27, 80), poly(B, 32, 56, ...arc(46, 56, 14, 14, 180, 360), 60, 66, 32, 66),
         line(B, 3, 68, 68, 68, 42, 76, 42), circle(O, 76, 49, 6)] },
-    { key: '麦田风车', name: '麦田风车', things: '云 麦穗 风车',
+    { key: '麦田风车', name: '麦田风车', things: '云 麦穗 房屋',
       sky: [fill(S), ...[[14, 20, 6], [22, 17, 8], [30, 21, 6]].map(p => bold(circle(W, ...p)))],
       land: [poly(N, 0, 62, 40, 56, 100, 60, 100, 72, 0, 72), poly(O, 0, 68, 50, 64, 100, 68, 100, 100, 0, 100),
         ...[10, 30, 50, 70, 90].map(x => line(B, 2, x, 98, 50 + (x - 50) * 0.6, 74))],
@@ -61,7 +61,7 @@
       main: [...[8, 24, 78, 93].flatMap((x, k) => [line(S, 6, x, 0, x, 92 - (k % 2) * 8),
         ...[18, 40, 62].map(y => line(I, 2, x - 3, y + k * 3, x + 3, y + k * 3))]),
         poly(I, 27, 20, 42, 14, 38, 24), poly(I, 11, 48, 21, 38, 21, 50), poly(I, 75, 32, 60, 24, 63, 35), poly(I, 90, 58, 82, 48, 82, 62)] },
-    { key: '海角灯塔', name: '海角灯塔', things: '水 塔',
+    { key: '海角灯塔', name: '海角灯塔', things: '水 塔 灯',
       sky: [fill(S), poly(W, 32, 22, 100, 6, 100, 36, 32, 28)],
       land: [rect(I, 0, 60, 100, 40), poly(B, 0, 54, 34, 56, 44, 70, 40, 84, 52, 100, 0, 100),
         rect(S, 62, 70, 22, 3), rect(S, 54, 82, 30, 3), rect(W, 46, 91, 14, 3)],
@@ -72,7 +72,7 @@
       land: [poly(S, 0, 40, 24, 22, 48, 46, 0, 60), poly(N, 0, 56, 30, 46, 62, 56, 100, 48, 100, 100, 0, 100)],
       main: [rect(W, 14, 64, 28, 18), poly(O, 9, 65, 28, 48, 47, 65), rect(B, 24, 70, 8, 12),
         rect(B, 62, 44, 8, 16), rect(W, 54, 70, 34, 20), poly(O, 48, 71, 71, 51, 94, 71), rect(B, 66, 77, 9, 13)] },
-    { key: '沙丘驼影', name: '沙丘驼影', things: '太阳 沙丘 骆驼',
+    { key: '沙丘驼影', name: '沙丘驼影', things: '太阳 沙丘',
       sky: [fill(W), bold(circle(O, 20, 22, 10))],
       land: [poly(O, 0, 70, 26, 58, 54, 68, 100, 50, 100, 100, 0, 100), poly(B, 0, 100, 40, 80, 100, 92, 100, 100)],
       main: [poly(B, 40, 46, 46, 34, 53, 44, 60, 34, 67, 46, 67, 55, 40, 55), ...[43, 49, 59, 65].map(x => line(B, 3, x, 53, x, 70)),
@@ -85,11 +85,11 @@
   const mill = (x, y, r, w) => [poly(B, x - w * 0.6, y, x + w * 0.6, y, x + w, 74, x - w, 74),
     line(I, 4, x - r, y - r, x + r, y + r), line(I, 4, x + r, y - r, x - r, y + r), circle(O, x, y, 4)];
   const GROUP_2 = [
-    { key: '雪夜小屋', name: '雪夜小屋', things: '月亮 雪 房屋',
+    { key: '雪夜小屋', name: '雪夜小屋', things: '月亮 星 雪 房屋 灯',
       sky: [fill(I), bold(circle(W, 18, 18, 9)), ...stars([42, 12], [62, 20], [84, 12], [10, 46])],
       land: [poly(W, 0, 72, 34, 66, 70, 72, 100, 66, 100, 100, 0, 100), poly(S, 58, 78, 68, 78, 54, 100, 30, 100)],
       main: [rect(B, 72, 34, 7, 16), rect(B, 42, 54, 42, 25), poly(W, 34, 56, 48, 36, 78, 36, 92, 56), rect(O, 49, 61, 10, 9), rect(O, 68, 61, 9, 18)] },
-    { key: '雪夜古塔', name: '雪夜古塔', things: '月亮 雪 塔 树',
+    { key: '雪夜古塔', name: '雪夜古塔', things: '月亮 星 雪 塔 树 灯',
       sky: [fill(I), bold(circle(W, 17, 18, 9)), ...stars([30, 36], [76, 14], [90, 30], [8, 48])],
       land: [poly(W, 0, 74, 30, 68, 64, 74, 100, 68, 100, 100, 0, 100), poly(S, 0, 90, 40, 84, 100, 92, 100, 100, 0, 100)],
       main: [line(B, 3, 50, 4, 50, 18), rect(B, 42, 20, 16, 14), rect(B, 39, 38, 22, 16), rect(B, 36, 58, 28, 24),
@@ -113,11 +113,11 @@
       sky: [fill(W), bold(circle(O, 50, 40, 11))],
       land: [rect(O, 0, 60, 100, 40), poly(W, 46, 60, 54, 60, 78, 100, 22, 100)],
       main: [...tree(36, 64, 16, 32), ...tree(64, 64, 16, 32), ...tree(14, 82, 34, 74), ...tree(86, 82, 34, 74)] },
-    { key: '水岸风车', name: '水岸风车', things: '云 水 风车',
+    { key: '水岸风车', name: '水岸风车', things: '云 水 房屋',
       sky: [fill(W), bold(line(S, 4, 48, 14, 66, 14)), bold(line(S, 4, 58, 21, 78, 21))],
       land: [rect(N, 0, 70, 100, 12), rect(I, 0, 80, 100, 20), rect(W, 14, 86, 24, 3), rect(W, 62, 91, 22, 3)],
       main: [...mill(28, 36, 23, 11), ...mill(76, 50, 14, 7)] },
-    { key: '绿洲歇驼', name: '绿洲歇驼', things: '水 树 沙丘 骆驼',
+    { key: '绿洲歇驼', name: '绿洲歇驼', things: '水 树 沙丘',
       sky: [fill(W)],
       land: [poly(O, 0, 56, 30, 44, 62, 58, 100, 48, 100, 100, 0, 100), poly(S, ...arc(74, 90, 24, 7, 0, 360, 24))],
       main: [line(B, 5, 82, 84, 80, 56, 74, 24), ...[[52, 32], [55, 12], [76, 6], [93, 14], [95, 34]].map(([x, y]) => line(N, 6, 74, 22, (74 + x) / 2, (22 + y) / 2 - 5, x, y)),
@@ -131,12 +131,12 @@
   ];
 
   /* 第三组，城镇与出游。近似对是“纸鸢越岭”和“气球越岭”：同样的天空、云和山，区别在天上飞的东西。
-     灯笼、伞、纸鸢、气球、列车、雪人、窗、鲸都没有对应的印章，得靠周围的物象去拼。 */
+     伞、纸鸢、气球、列车、雪人、窗、鲸都没有对应的印章，得靠周围的物象去拼。 */
   const lantern = (x, y, r, top) => [line(B, 2, x, top, x, y - r), circle(O, x, y, r), rect(W, x - r * 0.5, y - r - 1, r, 4), rect(W, x - r * 0.5, y + r - 3, r, 4), line(O, 3, x, y + r + 2, x, y + r + 9)];
   const ridge = [bold(circle(S, 14, 18, 7)), bold(circle(S, 23, 15, 8)), bold(circle(S, 32, 19, 6))];
   const hills = [bold(poly(I, -10, 84, 20, 50, 40, 74, 54, 62, 78, 84)), rect(N, 0, 82, 100, 18)];
   const GROUP_3 = [
-    { key: '檐下灯笼', name: '檐下灯笼', things: '月亮 房屋 小路',
+    { key: '檐下灯笼', name: '檐下灯笼', things: '月亮 房屋 小路 灯',
       sky: [fill(I), bold(circle(W, 52, 32, 7))],
       land: [rect(N, 0, 76, 100, 24), poly(W, 44, 76, 58, 76, 78, 100, 24, 100)],
       main: [poly(B, 0, 0, 100, 0, 100, 10, 92, 18, 8, 18, 0, 10), ...lantern(24, 50, 16, 18), ...lantern(78, 50, 16, 18)] },
@@ -150,7 +150,7 @@
     { key: '气球越岭', name: '气球越岭', things: '云 山 水',
       sky: [fill(W), ...ridge], land: [hills[0], rect(S, 0, 80, 100, 20), rect(W, 12, 88, 24, 3), rect(W, 46, 93, 30, 3)],
       main: [poly(O, ...arc(68, 30, 23, 23, 150, 390, 20), 75, 60, 61, 60), poly(S, 62, 8, 74, 8, 77, 30, 71, 60, 65, 60, 59, 30), line(B, 2, 62, 60, 63, 68), line(B, 2, 74, 60, 73, 68), rect(B, 61, 67, 14, 10)] },
-    { key: '楼群灯火', name: '楼群灯火', things: '月亮 房屋 塔',
+    { key: '楼群灯火', name: '楼群灯火', things: '月亮 房屋 塔 灯',
       sky: [fill(I), bold(circle(W, 14, 16, 8))],
       land: [],
       main: [rect(S, 4, 50, 20, 42), rect(B, 28, 24, 22, 68), rect(S, 54, 44, 18, 48), poly(W, 85, 26, 90, 60, 94, 92, 76, 92, 80, 60), line(W, 2, 85, 8, 85, 28), rect(O, 77, 52, 16, 6),
@@ -203,6 +203,10 @@
     return last.wall;
   }
 
+  /* 图墙上第 i 幅在二十七幅里的编号，以及反过来查它在哪组第几幅。跨局记录用编号，换了图墙也认得。 */
+  const idAt = (group, deck, i) => (group === MIXED ? deck[i] : CODES.indexOf(group) * 9 + i);
+  const spotOf = id => ({ group: CODES[side(id)], at: id % 9 });
+
   const shapes = s => s.sky.concat(s.land, s.main);
   const pairs = p => p.reduce((a, v, i) => a + (i ? (i % 2 ? ',' : ' ') : '') + v, '');
 
@@ -217,5 +221,5 @@
   const svg = s => draw(shapes(s), 'scene');
 
   G.shape = { rect, circle, poly, line, arc, draw };
-  G.scenes = { COLORS, groups: GROUPS, CODES, MIXED, TWINS, CLASH, deal, wallOf, shapes, svg };
+  G.scenes = { COLORS, groups: GROUPS, CODES, MIXED, TWINS, CLASH, ALL, deal, wallOf, idAt, spotOf, shapes, svg };
 })(globalThis);

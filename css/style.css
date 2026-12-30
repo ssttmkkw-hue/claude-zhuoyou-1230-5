@@ -175,3 +175,36 @@ dialog > * + * { margin-top: 10px; }
 .works small { display: block; font: 400 13px/1.4 var(--sans); color: var(--soft); }
 .reveal > .redo { margin-top: auto; } .reveal > .redo + .btn.main { margin-top: 0; }
 .summary ul { padding-left: 1.2em; display: grid; gap: 4px; font-size: 15px; } .summary li { text-wrap: pretty; }
+
+/* 旋转圆钮 */
+.stem { stroke: var(--ink); stroke-width: .8; stroke-dasharray: 1.6 1.2; } .spin { fill: #ffd76a; stroke: var(--ink); stroke-width: 1.2; } .spin-mark { fill: none; stroke: var(--ink); stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 跨局记录 */
+.rounds { display: grid; gap: 10px; } details .rounds { gap: 0; }
+#record h3 { font: 700 17px/1.4 var(--serif); } #record > .btn, #solo > .btn:not(.target) { width: 100%; }
+.materials .weak { border-width: 3px; padding: 0 12.5px; } .materials em { float: right; font-style: normal; font-size: 13px; font-weight: 600; line-height: 22px; }
+.rates { list-style: none; padding: 0; display: grid; gap: 6px; } .rates li { display: grid; grid-template-columns: 2.4em 1fr 7.6em; gap: 10px; align-items: center; font-size: 15px; }
+.rates i { height: 8px; border-radius: 4px; background: var(--press); overflow: hidden; } .rates i b { display: block; height: 100%; background: var(--ink); } .rates em { font-style: normal; font-size: 13px; color: var(--soft); text-align: right; white-space: nowrap; }
+.mixups { list-style: none; padding: 0; display: grid; gap: 6px; } .mixups li { display: grid; grid-template-columns: 96px 96px 1fr; gap: 8px; align-items: center; } .mixups li > b { text-align: right; }
+
+/* 宽屏：图墙、原景、编辑台并排；猜图时作品与图墙并排；揭晓时三件并排 */
+@media (min-width: 900px) and (min-height: 560px) {
+  #app.build:not(.lesson), #app.guess, #app.scored.reveal, #app.scored.end { max-width: 1160px; padding-inline: 24px; }
+  #app.build:not(.lesson), #app.guess { display: grid; column-gap: 28px; align-content: start; }
+  #app.build:not(.lesson) { grid-template: auto auto 1fr auto / minmax(0, 1fr) 436px; }
+  #app.build > .bar, #app.guess > .bar { grid-column: 1 / -1; }
+  .sidewall { grid-column: 1; grid-row: 2 / -1; align-self: center; } .sidewall .wallgrid { width: min(100%, 100dvh - 150px); margin-inline: auto; }
+  .build:not(.lesson) > .target, .build:not(.lesson) > .editor, .build:not(.lesson) > .finish, .build:not(.lesson) > .seal { grid-column: 2; }
+  #app.guess { grid-template-rows: auto auto auto auto 1fr; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  #app.guess > :not(.bar) { grid-column: 1; } #app.guess > .wallgrid.picks { grid-column: 2; grid-row: 2 / 7; align-self: start; }
+  #app.guess > .btn.main { align-self: start; }
+  .guess { --m: min(calc(25vw - 40px), 245px, 100dvh - 260px); } .guess .wallgrid.picks { --p: min(168px, calc((100dvh - 180px) / 3)); }
+  .scored .rounds { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+  #app.scored.end > :not(.history, .bar) { width: 100%; max-width: 560px; margin-inline: auto; }
+}
+@media (min-width: 1180px) and (min-height: 560px) {
+  #app.build:not(.lesson) { max-width: 1280px; grid-template: auto 1fr auto / minmax(0, 1fr) 250px 436px; }
+  .build:not(.lesson) > .target { grid-column: 2; grid-row: 2 / -1; align-self: center; grid-template-columns: 1fr; padding: 10px; }
+  .build:not(.lesson) > .editor, .build:not(.lesson) > .finish, .build:not(.lesson) > .seal { grid-column: 3; }
+  .build:not(.lesson) .board { --s: max(196px, min(436px, 100dvh - 262px)); }
+}

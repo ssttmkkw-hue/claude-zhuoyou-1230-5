@@ -11,7 +11,9 @@
   ];
   const CORDS = 2, POINTS = 4, CORD_MIN = 20;
   const CORD_NAMES = ['绳一', '绳二'];
-  const STAMPS = ['太阳', '月亮', '云', '山', '雪', '水', '树', '竹', '麦穗', '小路', '沙丘', '炊烟', '桥', '船', '房屋', '塔', '风车', '骆驼'];
+  const STAMPS = ['太阳', '月亮', '云', '山', '雪', '水', '树', '竹', '麦穗', '小路', '沙丘', '炊烟', '桥', '船', '房屋', '塔', '风车', '骆驼', '星', '灯'];
+  /* 印章盒里摆出来的十八枚，按天上、地上排。风车和骆驼等于直接报答案，第 8 轮起不再提供，只为旧存档留着编号与图形。 */
+  const TRAY = [0, 1, 18, 2, 3, 4, 11, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 19];
   const STAMP_COUNT = 3;
   const STEP = 15;
 
@@ -83,6 +85,8 @@
         if (!it) return bad('input');
         if (a.op === 'take') return { data: swapIn(d, a.i, null) };
         if (a.op === 'turn') {
+          /* 带 to 是一次转到位（拖圆钮），带 by 是按钮一格一格转。 */
+          if (a.to !== undefined) return isInt(a.to, 0, kind.turn || 1) && a.to % STEP === 0 ? { data: swapIn(d, a.i, settle(kind, it.x, it.y, a.to)) } : bad('input');
           if (![STEP, -STEP, 90].includes(a.by)) return bad('input');
           if (!kind.turn) return bad('round');
           return { data: swapIn(d, a.i, settle(kind, it.x, it.y, (it.r + a.by + kind.turn) % kind.turn)) };
@@ -150,6 +154,7 @@
       edit(d, a) {
         if (a.op !== 'toggle' || !isInt(a.i, 0, STAMPS.length)) return bad('input');
         if (d.includes(a.i)) return { data: d.filter(x => x !== a.i) };
+        if (!TRAY.includes(a.i)) return bad('input');
         return d.length < STAMP_COUNT ? { data: d.concat([a.i]) } : bad('full');
       },
       shapes: () => []
@@ -180,5 +185,5 @@
     return inside ? 0 : Math.max(0, best - (s.w || 0) / 2);
   }
 
-  G.tools = { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, STAMP_COUNT, STEP, partShape, distance };
+  G.tools = { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, partShape, distance };
 })(globalThis);

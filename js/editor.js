@@ -3,16 +3,18 @@
 (function (root) {
   'use strict';
   const G = (root.JG = root.JG || {});
-  const { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, STAMP_COUNT, STEP, partShape, distance } = G.tools;
+  const { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, TRAY, STAMP_COUNT, STEP, partShape, distance } = G.tools;
   const { draw } = G.shape;
   const DRAG_START = 9;     // 手指移动超过这个距离才算拖拽
   const FINGER = 20;        // 选取细小零件时放宽的像素
+  const KNOB = 14, KNOB_REACH = 22;   // 旋转圆钮离零件边多远；按住它放宽到多少像素
   const EDGE = 16;          // 拖出台面多少像素算取消
 
   let ctx = null;           // { el, tool, draft(), canUndo(), edit(op) → 错误名或 null, toast(text) }，教学另有 cord、ghost()
   let sel = null;           // 彩砖：0–5 或 'erase'；长绳：{ i, p }；棍石与积木：零件序号
   let armed = false;        // 棍石：托盘里拿着这一种，点空处接着放下一件
   let told = false;         // “选中后点空处是移动”只提示一次
+  let held = null;          // 刚用圆钮转过：{ i, r, dir }，圆钮留在手指松开的那一边
   let drag = null;
   let tap = null;           // 台面上的点按。不等 click：快速拖拽后浏览器可能吞掉下一次 click
   let dragEnded = -1e9;
@@ -30,7 +32,7 @@
     end();
     ctx = next;
     const k = T().key;
-    armed = told = false;
+    armed = told = false; held = null;
     sel = k === 'cord' ? { i: ctx.cord || 0, p: null } : null;
     const btn = (act, text, name) => `<button class="btn" data-ed="${act}"${name ? ` aria-label="${name}"` : ''}>${text}</button>`;
     const canvas = tip => `<div class="board canvas" tabindex="0" role="group" aria-label="造景台。${tip}"></div>`;
@@ -50,7 +52,7 @@
         <div class="row hexa tools">${btn('left', '左转', '向左转 15 度')}${btn('right', '右转', '向右转 15 度')}${btn('quarter', '90°', '转 90 度')}${btn('take', '收回')}${undo}</div>`;
     } else {
       ctx.el.innerHTML = `<div class="slots"></div>
-        <div class="palette stamps" role="group" aria-label="印章，选三枚">${STAMPS.map((n, i) => `<button class="swatch stamp" data-stamp="${i}">${G.stamps.svg(i)}<span>${n}</span></button>`).join('')}</div>
+        <div class="palette stamps" role="group" aria-label="印章，选三枚">${TRAY.map(i => `<button class="swatch stamp" data-stamp="${i}">${G.stamps.svg(i)}<span>${STAMPS[i]}</span></button>`).join('')}</div>
         <div class="row tools">${undo}</div>`;
     }
     patch();
@@ -97,8 +99,25 @@
     ctx.changed();
   }
 
+  /* 选中的零件旁边有个圆钮，按住绕着零件转。先放上方，出了台面就换别的方向；圆饼和石子不用转，没有。 */
+  let shown = null;          // 台面上正画着的作品，拖动预演时与草稿不同
+  function knob(d = shown) {
+    const it = loose() && sel !== null && d[sel], kind = it && T().kinds[sel];
+    if (!it || !kind.turn) return null;
+    const p = partShape(kind, it).p, keep = held && held.i === sel && held.r === it.r ? [held.dir] : [];
+    for (const dir of keep.concat([-90, 90, 0, 180].map(a => it.r + a))) {
+      const u = Math.cos(dir * Math.PI / 180), v = Math.sin(dir * Math.PI / 180);
+      let far = 0;
+      for (let i = 0; i < p.length; i += 2) far = Math.max(far, (p[i] - it.x) * u + (p[i + 1] - it.y) * v);
+      const at = k => [+(it.x + u * k).toFixed(1), +(it.y + v * k).toFixed(1)], [x, y] = at(far + KNOB), [x0, y0] = at(far + 2);
+      if (keep.length && drag && drag.spin || Math.min(x, y) >= 5 && Math.max(x, y) <= 95) return { x, y, x0, y0, dir };
+    }
+    return null;
+  }
+
   /* 自由摆放的台面。选中的零件描边，绳子的控制点带序号。 */
   function paint(d) {
+    shown = d;
     let extra = '';
     const list = T().shapes(d);
     if (T().key === 'cord') {
@@ -113,6 +132,8 @@
       extra = s.t === 'circle' ? `<circle class="halo" cx="${s.x}" cy="${s.y}" r="${s.r + 1.5}"/>`
         : s.t === 'poly' ? `<polygon class="halo" points="${pts}"/>`
           : `<polyline class="halo-line" points="${pts}"/><polyline points="${pts}" stroke="${s.c}" stroke-width="${s.w}" stroke-linecap="round"/>`;
+      const g = knob();
+      if (g) extra += `<line class="stem" x1="${g.x0}" y1="${g.y0}" x2="${g.x}" y2="${g.y}"/><circle class="spin" cx="${g.x}" cy="${g.y}" r="5"/><path class="spin-mark" d="M${g.x - 2.4} ${g.y + 1}A2.6 2.6 0 1 1 ${g.x + 2.4} ${g.y + 1}M${g.x + 0.8} ${g.y + 0.6}L${g.x + 2.5} ${g.y + 1.4}L${g.x + 3.4} ${g.y - 0.5}"/>`;
     }
     const ghost = ctx.ghost ? ctx.ghost() : '';   // 教学时垫在底下的虚线
     const empty = !list.length && !extra && !ghost ? `<text class="hint" x="50" y="${T().key === 'cord' ? 52 : 47}">${T().key === 'cord' ? '点一下放一个绳点' : '先选零件，再点台面'}</text>${T().key === 'cord' ? '' : '<text class="hint" x="50" y="57">也可以直接拖上来</text>'}` : '';
@@ -167,12 +188,13 @@
       return send({ op: 'put', i: sel.i, p: sel.p, x: pt.x, y: pt.y });
     }
     if (sel !== null && !ctx.draft()[sel]) return send({ op: 'put', i: sel, x: pt.x, y: pt.y });
-    const hits = hitParts(pt);
+    const hits = hitParts(pt), g = armed ? null : knob(ctx.draft());
+    if (g && Math.hypot(g.x - pt.x, g.y - pt.y) <= 6 && !(hits.length && hits[0].d === 0)) return ctx.toast('按住圆钮，绕着零件转');
     if (hits.length) {
       const next = hits[0].i === sel ? hits.find(h => h.i !== sel && h.d === hits[0].d) : hits[0];
       armed = false;
       if (next) { sel = next.i; patch(); }
-      if (!told) { told = true; ctx.toast(`选中了${T().kinds[sel].name}，点空处移过去`); }
+      if (!told) { told = true; ctx.toast(`选中了${T().kinds[sel].name}，点空处移过去${T().kinds[sel].turn ? '，拖圆钮旋转' : ''}`); }
       return;
     }
     if (sel === null) return ctx.toast('先在下面选一个零件');
@@ -281,7 +303,13 @@
       drag = Object.assign(base, { i: sel.i, p: h ? h.p : null, dx: h ? h.x - pt.x : 0, dy: h ? h.y - pt.y : 0 });
     } else {
       const fresh = sel !== null && !ctx.draft()[sel];
-      const h = fresh ? null : hitParts(pt)[0];
+      const h = fresh ? null : hitParts(pt)[0], g = fresh ? null : knob(ctx.draft()), dg = g ? Math.hypot(g.x - pt.x, g.y - pt.y) : Infinity;
+      /* 圆钮和零件都够得着时，算离得近的那个。 */
+      if (dg <= KNOB_REACH * pt.unit && (dg <= 5 || !h || dg < h.d)) {
+        const it = ctx.draft()[sel];
+        drag = Object.assign(base, { spin: true, i: sel, it, dir: g.dir, from: Math.atan2(pt.y - it.y, pt.x - it.x) });
+        return;
+      }
       if (!fresh && !h) return;
       const i = fresh ? sel : h.i, it = ctx.draft()[i];
       drag = Object.assign(base, { i, dx: it ? it.x - pt.x : 0, dy: it ? it.y - pt.y : 0 });
@@ -310,6 +338,14 @@
     if (T().key === 'brick') return mark(dropCell(e.clientX, e.clientY));
     /* 直接在台面上预演落点，松手才算数。 */
     const pt = point(e.clientX, e.clientY);
+    if (drag.spin) {
+      const { it, i } = drag, turn = T().kinds[i].turn, by = Math.round((Math.atan2(pt.y - it.y, pt.x - it.x) - drag.from) * 180 / Math.PI / STEP) * STEP;
+      const to = ((it.r + by) % turn + turn) % turn;
+      held = { i, r: to, dir: drag.dir + by };
+      drag.op = { op: 'turn', i, to };
+      const r = T().edit(ctx.draft(), drag.op);
+      return paint(r.data || ctx.draft());
+    }
     drag.op = pt.out ? null : { op: 'put', i: drag.i, p: drag.p, x: pt.x + drag.dx, y: pt.y + drag.dy };
     if (drag.ghost) drag.ghost.hidden = !pt.out;
     const r = drag.op && T().edit(ctx.draft(), drag.op);
@@ -325,7 +361,7 @@
       const to = dropCell(e.clientX, e.clientY);
       if (to !== null) send(d.from === null ? { op: 'place', cell: to, brick: d.color } : { op: 'swap', from: d.from, to });
     } else if (d.op) {
-      if (loose()) { sel = d.i; armed = d.tray !== undefined; }
+      if (loose()) { sel = d.i; armed = d.spin ? d.was : d.tray !== undefined; }
       if (send(d.op)) patch();
     }
   }

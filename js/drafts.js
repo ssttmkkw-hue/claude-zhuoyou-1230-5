@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const G = (root.JG = root.JG || {});
-  const { TOOLS, STAMPS } = G.tools;
+  const { TOOLS, TRAY } = G.tools;
   const F = G.features;
 
   /* 长绳：每条绳八个数，四个控制点。
@@ -168,9 +168,9 @@
   /* 从十八枚里取三枚，按与别的公开图拉开多大排好。前两种是草案，再往后几种留给变化用。 */
   const SPARE = 8;
   function prints(scene, wall) {
-    const all = [], n = STAMPS.length;
+    const all = [], n = TRAY.length;
     for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) for (let c = b + 1; c < n; c++) {
-      const d = [a, b, c], own = F.compare(4, d, scene).score;
+      const d = [TRAY[a], TRAY[b], TRAY[c]], own = F.compare(4, d, scene).score;
       if (own >= 0.5) all.push({ d, gap: own - Math.max(...wall.map(o => (o === scene ? 0 : F.compare(4, d, o).score))) });
     }
     return all.sort((x, y) => y.gap - x.gap).slice(0, SPARE).map(x => x.d);

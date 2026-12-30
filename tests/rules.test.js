@@ -102,7 +102,8 @@ test('棍石与积木：整件留在画布内，旋转成圈，空台不可封�
 test('印章：恰选三枚，不重复，第四枚拒绝', () => {
   assert.equal(stamps.count, tools.STAMPS.length);
   let s = bench(4); no(ed(s, { op: 'toggle', i: 1 }), { type: 'seal' }, 'incomplete');
-  s = make(s); noEd(s, { op: 'toggle', i: 1 }, 'full'); noEd(s, { op: 'toggle', i: 18 }, 'input');
+  s = make(s); noEd(s, { op: 'toggle', i: 1 }, 'full'); [20, 16, 17].forEach(i => noEd(s, { op: 'toggle', i }, 'input'));
+  assert.equal(tools.TRAY.length, 18); assert.equal(new Set(tools.TRAY).size, 18); assert.ok(TOOLS[4].valid([0, 10, 17]), '旧存档里的骆驼章仍算合法');
   no(ed(s, { op: 'toggle', i: 5 }), { type: 'seal' }, 'incomplete');
   go(s, { type: 'seal' });
   assert.equal(TOOLS[4].valid([1, 1, 2]), false);
@@ -304,4 +305,21 @@ test('终局小结：与逐轮结果逐条相符，印章不计入上下盲区�
   s.rounds = Array(5).fill(mk([0, 0], 0, 0)); const all = summary.of(s, 0); assert.deepEqual([all.loved.length, all.lost, all.wrong, all.blind, all.right], [5, [], [], [], 10]);
   const trio = { ...s, mode: 'trio' }; trio.rounds = Array(5).fill(mk([0, 0], 1, 1)); assert.deepEqual(summary.of(trio, 0).blind, []); assert.equal(summary.of(trio, 1).asked, 10);
   assert.equal(summary.of({ ...s, phase: 'build', round: 2, rounds: s.rounds.slice(0, 3) }, 0).asked, 4);
+});
+
+test('没有哪枚印章只属于一幅图：摆出来的每枚至少两幅用得上，场景里不出现停用的章', () => {
+  const all = scenes.ALL.flatMap(s => s.things.split(' ')), uses = i => all.filter(t => t === tools.STAMPS[i]).length;
+  tools.TRAY.forEach(i => assert.ok(uses(i) >= 2, tools.STAMPS[i] + uses(i))); [16, 17].forEach(i => assert.equal(uses(i), 0));
+});
+
+test('拖圆钮旋转：一次转到位，只收 15 度的整数倍，圆形不能转，贴边时推回台内', () => {
+  const T = TOOLS[2], put = (i, x, y) => T.edit(T.empty(), { op: 'put', i, x, y }).data, d = put(0, 50, 50), turn = (w, i, to) => T.edit(w, { op: 'turn', i, to });
+  assert.equal(turn(d, 0, 105).data[0].r, 105); assert.equal(d[0].r, 0);
+  [7, 180, -15, 1.5, '15', null, NaN].forEach(to => assert.equal(turn(d, 0, to).error, 'input', String(to))); assert.equal(turn(d, 0, 0).error, 'same'); assert.equal(turn(d, 1, 15).error, 'input');
+  assert.equal(turn(put(4, 50, 50), 4, 15).error, 'input'); const edge = turn(put(0, 50, 2), 0, 90).data; assert.ok(edge[0].y >= 20 && T.valid(edge));
+});
+
+test('图墙编号：每组每幅来回换算一致，混编按 deck 查', () => {
+  scenes.CODES.forEach(g => scenes.wallOf(g, null).forEach((s, i) => { const id = scenes.idAt(g, null, i); assert.equal(scenes.ALL[id], s); assert.deepEqual(scenes.spotOf(id), { group: g, at: i }); }));
+  const d = scenes.deal(9); scenes.wallOf(2, d).forEach((s, i) => assert.equal(scenes.ALL[scenes.idAt(2, d, i)], s));
 });

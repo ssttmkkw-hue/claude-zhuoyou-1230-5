@@ -1,7 +1,7 @@
 /* 流程层：首页、教学入口、传机、造景、猜图、揭晓、总榜。局面只经 rules.apply 改动，私密画面只读 rules.view。 */
 (function () {
   'use strict';
-  const { rules, tools, scenes, store, pieces, editor, ai, lesson, summary } = globalThis.JG;
+  const { rules, tools, scenes, store, pieces, editor, ai, lesson, summary, record } = globalThis.JG;
   const { ROUNDS, LENGTHS, SEATS, coord } = rules;
   const { TOOLS } = tools;
   const GROUP_NAMES = ['第一组', '第二组', '混编', '第三组'], MIXED = scenes.MIXED, FIXED = scenes.CODES, CHOICES = FIXED.concat(MIXED);   // 名字按图组代号排
@@ -53,6 +53,7 @@
 
   function persist() {
     slots[store.slotOf(game)] = game;
+    record.note(game);
     if (!store.save(game) && !warned) {
       warned = true;
       toast('存储不可用，本局无法续玩');
@@ -194,7 +195,7 @@
     if (screen === 'home' || !game) { app.className = 'home'; app.innerHTML = homeHTML(); return; }
     if (isPrivate() && covered) { app.className = 'cover'; app.innerHTML = coverHTML(); return; }
     if (rules.botTurn(game)) { app.className = 'cover'; app.innerHTML = botHTML(); return; }
-    app.className = game.phase;
+    app.className = game.phase + (scored() ? ' scored' : '');
     if (game.phase === 'build') {
       app.innerHTML = buildHTML();
       editor.mount({
@@ -207,10 +208,22 @@
         changed: patchSeal
       });
       patchLens();
+      patchSide();
     } else if (game.phase === 'guess') { app.innerHTML = guessHTML(); patchGuess(); }
     else if (game.phase === 'reveal') app.innerHTML = scored() ? revealHTML() : compareHTML();
     else app.innerHTML = scored() ? rankHTML() : endHTML();
   }
+  /* 宽屏造景时图墙直接摆在旁边，不用来回开弹层；窄屏不生成。窗口变宽变窄只增减这一块，不动编辑台。 */
+  const wide = matchMedia('(min-width: 900px) and (min-height: 560px)');
+  function patchSide() {
+    const old = app.querySelector('.sidewall'), want = wide.matches && screen === 'play' && app.classList.contains('build');
+    if (old && !want) old.remove();
+    if (old || !want) return;
+    const goal = mine().target;
+    app.querySelector('.bar').insertAdjacentHTML('afterend', `<aside class="sidewall" aria-label="图墙"><div class="wallgrid">${wall().map((s, i) =>
+      `<button class="card${i === goal ? ' mine' : ''}" data-side="${i}" aria-label="${coord(i)} ${s.name}，${sight(i)}${i === goal ? '，你的目标' : ''}，放大查看">${scenes.svg(s)}<span class="cap"><b>${coord(i)}</b>${s.name}</span></button>`).join('')}</div></aside>`);
+  }
+  wide.addEventListener('change', patchSide);
   const top = h => `<header class="bar"><button class="btn" data-act="home">首页</button><h1 tabindex="-1">${h}</h1><button class="btn" data-act="wall">图墙</button></header>`;
 
   function progress(g) {
@@ -341,7 +354,7 @@
   /* 揭晓：每件作品下列出谁猜了什么，每一分都有出处。 */
   function verdicts(round, seat) {
     return rules.resultOf(game, round).edges.filter(e => e.of === seat).map(e =>
-      `<li class="${e.hit ? 'hit' : 'miss'}"><b aria-hidden="true">${e.hit ? '✓' : '✗'}</b><span>${name(e.by)}猜 ${coord(e.at)} ${wall()[e.at].name}</span><em>${e.hit ? `${name(e.by)}、${name(seat)}各 +1` : '不得分'}</em>${rules.isBot(game, e.by) ? whyHTML(round, seat, e.by) : ''}</li>`).join('');
+      `<li class="${e.hit ? 'hit' : 'miss'}"><b aria-hidden="true">${e.hit ? '✓' : '✗'}</b><span>${name(e.by)}猜 ${coord(e.at)} ${wall()[e.at].name}</span><em>${e.hit ? `${name(e.by)}、${name(seat)}各 +1` : '不得分'}</em>${rules.isBot(game, e.by) ? whyHTML(round, seat, e.by, e.at) : ''}</li>`).join('');
   }
 
   /* ---------- 电脑为什么这么猜 ---------- */
@@ -370,7 +383,8 @@
     if (a.score < 0.2) return `${eye.name}，那里几乎没有东西可认，勉强选了${wall()[a.at].name}。`;
     return `${eye.name}，${pieces.PLACES[x.zone]}格最说明问题。${close}。`;
   }
-  const whyHTML = (round, seat, by) => { const r = reading(round, seat, by); return `<p class="why">${reason(r)}<button class="btn" data-why="${round},${seat},${by}" aria-label="看${name(by)}怎么比对的">比对</button></p>`; };
+  /* at 是当时记下的猜测。旧存档按旧版物象表猜的，重算对不上时不硬给理由。 */
+  const whyHTML = (round, seat, by, at) => { const r = reading(round, seat, by); return at !== undefined && r.x.top.at !== at ? '' : `<p class="why">${reason(r)}<button class="btn" data-why="${round},${seat},${by}" aria-label="看${name(by)}怎么比对的">比对</button></p>`; };
   function openWhy(round, seat, by) {
     const r = reading(round, seat, by), rows = r.x.list.slice(0, 3);
     if (!rows.some(o => o.at === r.target)) rows.push(r.x.list.find(o => o.at === r.target));
@@ -379,15 +393,15 @@
       <div class="pair"><figure class="lensed">${pieces.html(r.tool, r.data)}${lens}<figcaption>${name(seat)}的作品</figcaption></figure><figure class="lensed">${scenes.svg(wall()[r.x.top.at])}${lens}<figcaption>${name(by)}认成${wall()[r.x.top.at].name}</figcaption></figure></div>
       <p>${reason(r)}</p>
       <ol class="sims">${rows.map(o => `<li>${scenes.svg(wall()[o.at])}<span>${title(o.at)}${o.at === r.target ? '<small>正确答案</small>' : ''}${r.tool === 4 ? `<small class="marks">${o.shared.length ? '对上' + things(o.shared) : '一枚也没对上'}${o.missing.length ? '，缺' + things(o.missing) : ''}</small>` : `<i style="width:${pct(o.score)}"></i>`}</span><b>${r.tool === 4 ? `${o.shared.length} 枚` : (o.score * 100).toFixed(1) + '%'}</b></li>`).join('')}</ol>
-      <p class="note">${r.tool === 4 ? `印章没有位置，不分上下三格。${name(by)}看重${r.eye.key === 'high' ? '太阳、月亮、云、山、雪、炊烟' : '水、树、桥、房屋这些地上的东西'}，别的章只算一点点，看重的对上越多、缺得越少，就越靠前。` : '暗下去的部分它不看或看得很轻。相似度由图形算出，与图名无关。'}</p>`;
+      <p class="note">${r.tool === 4 ? `印章没有位置，不分上下三格。${name(by)}看重${r.eye.key === 'high' ? '太阳、月亮、星、云、山、雪、炊烟' : '水、树、桥、房屋、灯这些地上的东西'}，别的章只算一点点，看重的对上越多、缺得越少，就越靠前。` : '暗下去的部分它不看或看得很轻。相似度由图形算出，与图名无关。'}</p>`;
     whyEl.showModal();
   }
   function roundHTML(round) {
     const targets = rules.targetsOf(game, round);
-    return game.rounds[round].works.map((data, seat) => `<section class="result">
+    return `<div class="rounds">${game.rounds[round].works.map((data, seat) => `<section class="result">
       <h2>${name(seat)}造的是 ${title(targets[seat])}</h2>
       <div class="pair"><figure>${pieces.html(toolAt(seat, round), data)}</figure><figure>${scenes.svg(wall()[targets[seat]])}</figure></div>
-      <ul class="edges">${verdicts(round, seat)}</ul></section>`).join('');
+      <ul class="edges">${verdicts(round, seat)}</ul></section>`).join('')}</div>`;
   }
   function revealHTML() {
     const r = rules.resultOf(game, game.round), sum = rules.totals(game);
@@ -404,7 +418,8 @@
       <p class="lead">${best.length === 1 ? `${best[0]}胜出` : best.length === SEATS.length ? '三席同分，并列胜出' : `${best.join('、')}并列胜出`}</p>
       <ol class="rank">${rank.map(x => `<li class="${x.rank === 1 ? 'first' : ''}"><span>第 ${x.rank} 名</span><strong>${name(x.seat)}</strong><b>${x.score} 分</b></li>`).join('')}</ol>
       ${SEATS.map((_, i) => (rules.isBot(game, i) ? '' : summaryHTML(i))).join('')}
-      <div class="stack">${game.rounds.map((_, r) => `<details><summary>第 ${r + 1} 轮　${rules.resultOf(game, r).total.map((v, i) => `${name(i)} +${v}`).join('　')}</summary>${roundHTML(r)}</details>`).join('')}</div>
+      ${game.mode === 'versus' ? '<button class="btn" data-act="record">看我的跨局记录</button>' : ''}
+      <div class="stack history">${game.rounds.map((_, r) => `<details><summary>第 ${r + 1} 轮　${rules.resultOf(game, r).total.map((v, i) => `${name(i)} +${v}`).join('　')}</summary>${roundHTML(r)}</details>`).join('')}</div>
       <div class="stack">${againHTML()}</div>`;
   }
 
@@ -466,13 +481,14 @@
         <div class="stack"><button class="btn" data-solo="any">不挑了，每件随机抽</button></div>`;
       return;
     }
-    const s = slots.solo, going = s && s.phase !== 'end', pic = aim && scenes.wallOf(aim.group, null)[aim.at];
+    const s = slots.solo, going = s && s.phase !== 'end', log = record.digest(), weak = log.weak, pic = aim && scenes.wallOf(aim.group, null)[aim.at];
     soloEl.innerHTML = `<header class="bar"><h2>练习</h2><button class="btn" data-solo="close">收起</button></header>
       ${going ? `<div class="stack"><button class="btn main" data-solo="resume">接着练第 ${s.round + 1} 件，${TOOLS[rules.toolOf(0, s.round, s.first)].name}</button></div>` : ''}
-      <p class="note">五种材料各造一件，看电脑认不认得出。不影响进行中的对局。</p>
+      <p class="note">${weak === null ? '五种材料各造一件，看电脑认不认得出。不影响进行中的对局。' : `最近 ${log.tools[weak].n} 件${TOOLS[weak].name}，电脑认了 ${log.tools[weak].asked} 次只认出 ${log.tools[weak].hits} 次，先练它。`}</p>
       <button class="target aim${pic ? '' : ' plainaim'}" data-solo="goal">${pic ? scenes.svg(pic) : ''}<span><strong>${pic ? pic.name : '每件随机抽一幅'}</strong><small>${pic ? `${GROUP_NAMES[aim.group]}，点这里换一幅` : '点这里自己挑一幅'}</small></span></button>
       <p>${going ? '重新开始，' : ''}先练哪一种？</p>
-      <div class="materials">${TOOLS.map((t, i) => `<button class="btn" data-solo="${i}">${t.name}<small>${t.tip}</small></button>`).join('')}</div>`;
+      <div class="materials">${TOOLS.map((t, i) => `<button class="btn${i === weak ? ' weak' : ''}" data-solo="${i}">${t.name}<small>${t.tip}</small>${i === weak ? '<em>建议先练</em>' : ''}</button>`).join('')}</div>
+      <button class="btn" data-solo="record">我的记录</button>`;
   }
   soloEl.addEventListener('click', e => {
     const b = e.target.closest('[data-solo],[data-tab],[data-aim]');
@@ -486,9 +502,32 @@
       drawSolo(false); return focus('[data-solo=goal]');
     }
     soloEl.close();
+    if (v === 'record') return openRecord();
     if (v === 'resume') { game = slots.solo; enter(); } else if (v !== 'close') begin('solo', Object.assign({ first: +v }, aim ? { group: aim.group, goal: aim.at } : {}));
   });
+  /* ---------- 跨局记录 ---------- */
+  const recordEl = makeDialog('record', '我的记录');
+  function openRecord() {
+    const r = record.digest(), pic = id => { const p = scenes.spotOf(id), s = scenes.ALL[id]; return `<button class="card" data-train="${p.group},${p.at}" aria-label="练${s.name}">${scenes.svg(s)}<span class="cap">${s.name}</span></button>`; };
+    recordEl.innerHTML = `<header class="bar"><h2>我的记录</h2><button class="btn" data-close>收起</button></header>
+      ${r.any ? `<p class="note">只记一人对局和练习。${r.games ? `最近 ${r.games} 局，${r.wins} 局第一或并列第一。` : ''}</p>
+      <h3>最近几件被认出多少</h3>
+      <ul class="rates">${r.tools.map((x, t) => `<li><span>${TOOLS[t].name}</span><i><b style="width:${x.n ? pct(x.rate) : 0}"></b></i><em>${x.n ? `${x.n} 件，${x.hits}/${x.asked} 次` : '还没造过'}</em></li>`).join('')}</ul>
+      <p>${r.weak === null ? (r.tools.some(x => x.n >= 2) ? '没有明显的弱项。' : '每种材料造过两件后，这里会说该先练哪种。') : `${TOOLS[r.weak].name}最难让电脑认出，练习里会先推荐它。`}</p>
+      <h3>你常看混的图</h3>
+      ${r.pairs.length ? `<p class="note">最近猜 ${r.asked} 次，对 ${r.right} 次。点一幅可以去练。</p><ul class="mixups">${r.pairs.slice(0, 3).map(p => `<li>${p.pair.map(pic).join('')}<b>${p.times} 次</b></li>`).join('')}</ul>` : `<p class="note">${r.asked ? `最近猜 ${r.asked} 次，没有认错。` : '打过对局后才有。'}</p>`}
+      <button class="btn" data-wipe>清空记录</button>` : '<p>还没有记录。打一局“一个人，对两台电脑”，或者练一件，这里就会有。</p>'}`;
+    if (!recordEl.open) recordEl.showModal();
+  }
+  recordEl.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.train) { const [group, at] = b.dataset.train.split(',').map(Number); aim = { group, at }; recordEl.close(); return openSolo(); }
+    if (b.dataset.wipe !== undefined) return ask({ head: '清空我的记录？', body: '<p>各材料的认出次数和看混的图都会清掉。进行中的对局不受影响。</p>', no: '留着', yes: '清空', onYes: () => { record.clear(); openRecord(); } });
+    recordEl.close();
+  });
   const actions = {
+    record: openRecord,
     versus: () => begin('versus'),
     duo: () => begin('duo'),
     trio: () => begin('trio'),
@@ -511,7 +550,7 @@
     zoom: () => openWall(mine().target),
     help: () => ask({
       head: '规则', yes: '知道了',
-      body: `<ol class="help"><li>每人暗抽一个坐标，用分到的材料造出那幅景。坐标可能重复。</li><li>三件都封存后，轮流猜另外两件造的是哪幅。</li><li>猜中一次，猜的人和造的人各得 1 分。一轮最多 4 分。</li><li>电脑和你一样只看图墙与作品。乙看重画的上边，丙看重下边，揭晓后点“比对”能看它怎么认的。造景时左下角的按钮可以换成它的视角。</li><li>印章没有位置，乙先认太阳、月亮、云、山、雪、炊烟，丙先认其余地上的东西。</li><li>材料每轮换手，五轮里每人用遍彩砖、长绳、棍石、积木、印章。三轮快局随机用其中三种。总分高者胜，同分并列。</li></ol>`
+      body: `<ol class="help"><li>每人暗抽一个坐标，用分到的材料造出那幅景。坐标可能重复。</li><li>三件都封存后，轮流猜另外两件造的是哪幅。</li><li>猜中一次，猜的人和造的人各得 1 分。一轮最多 4 分。</li><li>电脑和你一样只看图墙与作品。乙看重画的上边，丙看重下边，揭晓后点“比对”能看它怎么认的。造景时左下角的按钮可以换成它的视角。</li><li>印章没有位置，乙先认太阳、月亮、星、云、山、雪、炊烟，丙先认其余地上的东西。</li><li>材料每轮换手，五轮里每人用遍彩砖、长绳、棍石、积木、印章。三轮快局随机用其中三种。总分高者胜，同分并列。</li></ol>`
     }),
     next: b => act({ type: 'next' }, +b.dataset.seq),
     seal: () => {
@@ -540,12 +579,13 @@
     if (b.dataset.lesson) return lesson.click(b);
     if (b.dataset.why) return openWhy(...b.dataset.why.split(',').map(Number));
     if (b.dataset.look !== undefined) return openBig(!!b.dataset.look);
+    if (b.dataset.side) return openWall(+b.dataset.side);
     if (b.dataset.of) { of = +b.dataset.of; return patchGuess(); }
     if (b.dataset.at) { act({ type: 'pick', of, at: +b.dataset.at }); return patchGuess(); }
     if (actions[b.dataset.act]) actions[b.dataset.act](b);
   });
 
-  const closeAll = () => [askEl, wallEl, whyEl, bigEl, soloEl, optionsEl].forEach(d => { if (d.open) d.close(); d.innerHTML = ''; });
+  const closeAll = () => [askEl, wallEl, whyEl, bigEl, soloEl, optionsEl, recordEl].forEach(d => { if (d.open) d.close(); d.innerHTML = ''; });
   /* 切到后台或离开页面就遮屏，回来（包括浏览器“后退”恢复的页面）要重新接手。 */
   function conceal() {
     if (!isPrivate() || covered) return;
