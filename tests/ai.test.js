@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-['rng', 'tools', 'rules', 'scenes', 'features', 'drafts', 'ai'].forEach(f => require('../js/' + f + '.js'));
+['rng', 'tools', 'rules', 'scenes', 'stamps', 'features', 'drafts', 'ai', 'pieces'].forEach(f => require('../js/' + f + '.js'));
 const { rules, tools, scenes, drafts, ai, rng } = globalThis.JG;
 const { TOOLS } = tools;
 const wall = scenes.groups[0], walls = scenes.groups;
@@ -62,6 +62,30 @@ test('粗看会认错，细看很少认错', () => {
   console.log(`第 ${g + 1} 组两台电脑互猜命中：粗看 ${(quick * 100).toFixed(0)}%，细看 ${(sharp * 100).toFixed(0)}%`);
   assert.ok(quick > 0.55 && quick < 0.8); assert.ok(sharp >= 0.85 && sharp < 1);
   });
+});
+
+test('电脑造景有变化：同图同材料多种样子，件件合法、自己认得出，同签号可复现', () => {
+  const kinds = [0, 0, 0, 0, 0], miss = []; let plain = 0, n = 0, slow = 0;
+  walls.forEach(wall => T5.forEach(tool => wall.forEach((s, target) => {
+    const looks = new Set(), seat = 1 + (target + tool) % 2;
+    for (let lot = 1; lot <= 12; lot++) {
+      const v = { seat, tool, target, level: lot % 2 }, t0 = performance.now(), d = ai.craft(v, wall, lot * 7919);
+      slow = Math.max(slow, performance.now() - t0);
+      assert.ok(TOOLS[tool].sealed(d)); assert.deepEqual(ai.craft(v, wall, lot * 7919), d);
+      looks.add(JSON.stringify(tool === 4 ? d.slice().sort() : d)); n++; if (top(tool, d, undefined, wall) === target) plain++;
+    }
+    kinds[tool] += looks.size; if (looks.size < 2) miss.push(s.name + TOOLS[tool].name + looks.size);
+  })));
+  console.log(`十二个签号平均得到几种样子：${kinds.map((k, t) => TOOLS[t].name + (k / 18).toFixed(1)).join('，')}；通盘看认得出 ${plain}/${n}；最慢一件 ${slow.toFixed(0)} 毫秒；只有一种：${miss.join('、') || '无'}`);
+  assert.ok(plain / n > 0.95); assert.ok(kinds.slice(0, 4).every(k => k / 18 >= 3)); assert.ok(kinds[4] / 18 >= 2);   // 三样物象齐全的图，印章本来就只有一种最好的组合
+});
+
+test('读屏描述说清位置与朝向，不提场景名和坐标', () => {
+  const { label } = globalThis.JG.pieces;
+  assert.equal(label(1, [[[12, 74], [24, 44], [76, 44], [88, 74]], []]), '长绳作品：绳一依次经过左下、左中、右中、右下');
+  assert.equal(label(2, [{ x: 50, y: 50, r: 45 }, { x: 20, y: 20, r: 135 }, { x: 80, y: 50, r: 90 }, null, { x: 80, y: 10, r: 0 }, null, null, null]), '棍石作品：木棍在正中左高右低、木棍在左上左低右高、木棍在右中竖放、石子在右上');
+  assert.equal(label(3, [{ x: 50, y: 20, r: 0 }, { x: 50, y: 80, r: 0 }, null, null, null, null]), '积木作品：长板在上中横放、短柱在下中竖放');
+  walls.forEach(wall => T5.forEach(t => wall.forEach(s => drafts.of(s, t, wall).forEach(d => assert.doesNotMatch(label(t, d), new RegExp(wall.map(x => x.name).join('|') + '|[ABC][123]|undefined|null'))))));
 });
 
 test('对调看不见的信息，电脑的动作不变；换掉短名与编号也不变', () => {

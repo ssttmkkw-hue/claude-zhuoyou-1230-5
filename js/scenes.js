@@ -83,7 +83,7 @@
   const stars = (...p) => p.map(([x, y]) => bold(circle(W, x, y, 1.6)));
   const tree = (x, y, w, h) => [rect(B, x - 2, y - 4, 4, 10), poly(N, x, y - h, x + w / 2, y, x - w / 2, y)];
   const mill = (x, y, r, w) => [poly(B, x - w * 0.6, y, x + w * 0.6, y, x + w, 74, x - w, 74),
-    line(W, 4, x - r, y - r, x + r, y + r), line(W, 4, x + r, y - r, x - r, y + r), circle(I, x, y, 4)];
+    line(I, 4, x - r, y - r, x + r, y + r), line(I, 4, x + r, y - r, x - r, y + r), circle(O, x, y, 4)];
   const GROUP_2 = [
     { key: '雪夜小屋', name: '雪夜小屋', things: '月亮 雪 房屋',
       sky: [fill(I), bold(circle(W, 18, 18, 9)), ...stars([42, 12], [62, 20], [84, 12], [10, 46])],
@@ -114,7 +114,7 @@
       land: [rect(O, 0, 60, 100, 40), poly(W, 46, 60, 54, 60, 78, 100, 22, 100)],
       main: [...tree(36, 64, 16, 32), ...tree(64, 64, 16, 32), ...tree(14, 82, 34, 74), ...tree(86, 82, 34, 74)] },
     { key: '水岸风车', name: '水岸风车', things: '云 水 风车',
-      sky: [fill(O), bold(line(W, 4, 48, 14, 66, 14)), bold(line(W, 4, 58, 21, 78, 21))],
+      sky: [fill(W), bold(line(S, 4, 48, 14, 66, 14)), bold(line(S, 4, 58, 21, 78, 21))],
       land: [rect(N, 0, 70, 100, 12), rect(I, 0, 80, 100, 20), rect(W, 14, 86, 24, 3), rect(W, 62, 91, 22, 3)],
       main: [...mill(28, 36, 23, 11), ...mill(76, 50, 14, 7)] },
     { key: '绿洲歇驼', name: '绿洲歇驼', things: '水 树 沙丘 骆驼',

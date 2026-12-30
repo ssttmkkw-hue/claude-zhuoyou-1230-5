@@ -119,14 +119,15 @@
     const slack = f.mean.map((c, z) => F.apart(F.RGB[next[z]], c) - F.apart(F.RGB[a[z]], c)), z = slack.indexOf(Math.min(...slack));
     return [a, a.map((c, i) => (i === z ? next[z] : c))];
   }
-  /* 从十八枚里取三枚，留下与别的公开图拉开最大的两种组合。 */
+  /* 从十八枚里取三枚，按与别的公开图拉开多大排好。前两种是草案，再往后几种留给变化用。 */
+  const SPARE = 8;
   function prints(scene, wall) {
     const all = [], n = STAMPS.length;
     for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) for (let c = b + 1; c < n; c++) {
       const d = [a, b, c], own = F.compare(4, d, scene).score;
       if (own >= 0.5) all.push({ d, gap: own - Math.max(...wall.map(o => (o === scene ? 0 : F.compare(4, d, o).score))) });
     }
-    return all.sort((x, y) => y.gap - x.gap).slice(0, 2).map(x => x.d);
+    return all.sort((x, y) => y.gap - x.gap).slice(0, SPARE).map(x => x.d);
   }
   const cache = new WeakMap();
   function of(scene, tool, wall) {
@@ -140,7 +141,34 @@
         () => t.block.map(d => lay(3, d)),
         () => prints(scene, wall)][tool]();
     }
-    return c[tool];
+    return tool === 4 ? c[tool].slice(0, 2) : c[tool];
   }
-  G.drafts = { of };
+
+  /* 同一份草案换个手势：挪一挪、转一转、少放一件、换一格颜色或换一组章。
+     roll 每次给一个 0–1 的数。只保证合法，认不认得出由电脑自己再看一遍。 */
+  function vary(scene, tool, data, wall, roll) {
+    const pick = n => Math.floor(roll() * n), off = r => Math.round((roll() * 2 - 1) * r);
+    if (tool === 0) {
+      /* 只在一格里换成同样贴近原画的颜色：最多的颜色，或与平均色差得不多的次近色。 */
+      const f = F.ofScene(scene), z = pick(9), near = F.RGB.map((v, k) => k).sort((a, b) => F.apart(F.RGB[a], f.mean[z]) - F.apart(F.RGB[b], f.mean[z]));
+      const slack = F.apart(F.RGB[near[1]], f.mean[z]) - F.apart(F.RGB[near[0]], f.mean[z]);
+      const c = [near[0], slack < 0.05 ? near[1] : near[0], f.most[z]][pick(3)];
+      return data.map((v, i) => (i === z ? c : v));
+    }
+    if (tool === 4) { of(scene, 4, wall); const all = cache.get(scene)[4]; return G.rng.shuffle(all[pick(all.length)], pick(1e6)).list; }
+    if (tool === 1) {
+      /* 重合的绳点一起动，围拢的形状不会散开。 */
+      const moved = new Map(), fit = v => Math.max(2, Math.min(98, v));
+      const next = data.map(c => c.map(p => { const k = p.join(); if (!moved.has(k)) moved.set(k, [fit(p[0] + off(5)), fit(p[1] + off(5))]); return moved.get(k).slice(); }));
+      return next.map(c => (roll() < 0.4 ? c.slice().reverse() : c));
+    }
+    const drop = roll() < 0.4 ? pick(data.length) : -1, r = tool === 2 ? 5 : 3;
+    return data.reduce((d, it, i) => {
+      if (!it) return d;
+      if (i === drop) return TOOLS[tool].edit(d, { op: 'take', i }).data;
+      const put = TOOLS[tool].edit(d, { op: 'put', i, x: it.x + off(r), y: it.y + off(r) }).data || d;
+      return tool === 2 && roll() < 0.3 ? TOOLS[tool].edit(put, { op: 'turn', i, by: roll() < 0.5 ? 15 : -15 }).data || put : put;
+    }, data);
+  }
+  G.drafts = { of, vary };
 })(globalThis);

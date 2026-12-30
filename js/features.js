@@ -58,6 +58,7 @@
   }
   const nearest = (list, f) => list.reduce((b, s) => Math.min(b, f(s)), Infinity);
 
+  const filled = new WeakMap();       // 一堆积木要和九幅图比，占用格只算一次
   const COMPARE = {
     brick: (d, f) => [tallyUp(1, d.map((c, z) => [z, 1 - apart(RGB[c], f.mean[z])]))],
     cord: (d, f) => trace(TOOLS[1].shapes(d), f, 1),
@@ -69,7 +70,8 @@
         : [tallyUp(DOT_SHARE / 2, lone(stones, f.dots)), tallyUp(DOT_SHARE / 2, lone(f.dots, stones))]);
     },
     block(d, f) {
-      const a = shares(raster(TOOLS[3].shapes(d)).map(k => k >= 0));
+      let a = filled.get(d);
+      if (!a) filled.set(d, a = shares(raster(TOOLS[3].shapes(d)).map(k => k >= 0)));
       return [tallyUp(1, a.map((v, i) => { const w = (v + f.shares[i]) / 2; return [zoneOf((i % FINE + 0.5) * 100 / FINE, (Math.floor(i / FINE) + 0.5) * 100 / FINE), w ? Math.min(v, f.shares[i]) / w : 0, w]; }))];
     }
   };

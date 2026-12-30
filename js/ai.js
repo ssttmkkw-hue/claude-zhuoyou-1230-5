@@ -1,4 +1,4 @@
-/* 电脑对手。造景：从两种草案里挑自己看来最不会认错的。猜图：拿封存作品逐幅比对公开图墙，取最像的。
+/* 电脑对手。造景：从两种草案里挑自己看来不会认错的，再随手变一变。猜图：拿封存作品逐幅比对公开图墙，取最像的。
    输入只有席位副本 rules.view、公开图墙和同分时用的签号，拿不到答案与别人的暗选。
    两台电脑的眼光不同，所以会各自认错；认错的原因能用 explain 说清。 */
 (function (root) {
@@ -25,14 +25,28 @@
     return wall.map((scene, at) => Object.assign({ at }, compare(tool, data, scene, eye)))
       .sort((a, b) => (Math.abs(a.score - b.score) > TIE ? b.score - a.score : order.indexOf(a.at) - order.indexOf(b.at)));
   }
-  /* 每份草案的把握 = 与目标的相似度 − 与最像的干扰图的相似度。 */
+  /* 把握 = 与目标的相似度 − 与最像的干扰图的相似度。 */
+  function margin(tool, data, wall, eye, target) {
+    const r = wall.map(s => compare(tool, data, s, eye).score);
+    return r[target] - Math.max(...r.filter((_, i) => i !== target));
+  }
+  const TRIES = 6, KEEP = 0.7;
+  /* 先从两种草案里挑把握大的，把握相近就由签号定；再换几次手势，
+     只收下把握没掉太多、而且通盘看仍能认出的那一次。都不行就照原草案交。 */
   function craft(view, wall, lot) {
-    const eye = eyeOf(view.seat, view.level);
-    const plans = G.drafts.of(wall[view.target], view.tool, wall).map(data => {
-      const r = rank(view.tool, data, wall, eye, lot);
-      return { data, gap: r.find(x => x.at === view.target).score - r.find(x => x.at !== view.target).score };
-    });
-    return plans.reduce((a, b) => (b.gap > a.gap + TIE ? b : a)).data;
+    const { tool, target } = view, eye = eyeOf(view.seat, view.level), scene = wall[target];
+    let st = lot >>> 0;
+    const roll = () => { const r = G.rng.next(st); st = r.state; return r.value; };
+    const own = d => margin(tool, d, wall, eye, target), plain = d => margin(tool, d, wall, undefined, target);
+    const plans = G.drafts.of(scene, tool, wall).map(data => ({ data, gap: own(data) })).sort((a, b) => b.gap - a.gap);
+    const best = plans[0].gap, near = plans.filter((p, i) => !i || (p.gap >= best * KEEP && plain(p.data) > 0.01));
+    const base = near[Math.floor(roll() * near.length)], floor = Math.min(0.01, plain(base.data));
+    const was = JSON.stringify(base.data);
+    for (let k = 0; k < TRIES; k++) {
+      const d = G.drafts.vary(scene, tool, base.data, wall, roll);
+      if (G.tools.TOOLS[tool].sealed(d) && JSON.stringify(d) !== was && own(d) >= best * KEEP && plain(d) >= floor) return d;
+    }
+    return base.data;
   }
   const guess = (view, wall, lot) => view.works.map(w => (w.seat === view.seat ? null : rank(w.tool, w.data, wall, eyeOf(view.seat, view.level), lot + w.seat)[0].at));
 

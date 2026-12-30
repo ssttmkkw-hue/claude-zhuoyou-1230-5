@@ -79,7 +79,7 @@ async function main() {
     const done = m => console.log('  ✔ ' + m);
 
     const IDEALS = [['222515000', '222333300', '111133141', '000050131', '111111222', '333313343', '114111500', '444111313', '444434252'],
-      ['000013414', '000010111', '111111000', '141313303', '311333222', '444131343', '222222330', '441222222', '322322033']];
+      ['000013414', '000010111', '111111000', '141313303', '311333222', '444131343', '444111300', '441222222', '322322033']];
     const NAMES = [['桥下落日', '沙丘驼影'], ['雪夜小屋', '竹坞人家']];
     const text = sel => js(`document.querySelector(${JSON.stringify(sel)}).textContent`);
     const draft = async () => (await saved()).draft;
@@ -112,7 +112,7 @@ async function main() {
         await tap('.seal'); await tap('[data-yes]');
         if (!r) { await sleep(60); assert.match(await text('h1'), /在造景/); assert.equal(await leak(), 0); await layout('电脑造景', true); await shot(tag + 'bots');
           await load(); await sleep(400); assert.equal((await saved()).seat, 1); await tap('[data-act=resume]'); }
-        await settle('guess'); await layout('对局猜图', true);
+        await settle('guess'); await layout('对局猜图', true); if (!r) await zoomed('大图对比');
         for (const o of [1, 2]) { await tap(`[data-at="${(bag[o] + (o === 2 && r % 2)) % 9}"]`); if (r < 2) await shot(`${tag}versus-guess${r}${o}`); await tap('[data-act=confirm]'); await sleep(450); }
         await tap('[data-yes]'); const s = await settle('reveal');
         [0, 1, 2].forEach(by => [0, 1, 2].forEach(o => { if (by !== o && s.rounds[r].guesses[by][o] === bag[o]) { mark[by]++; mark[o]++; } }));
@@ -124,6 +124,19 @@ async function main() {
         await twice('[data-act=next]');
       }
       return { v, mark };
+    };
+
+    /* 大图对比：翻看不改猜测，选中才算；关掉后不留内容。 */
+    const zoomed = async name => {
+      const cur = async () => { const s = await saved(); return s.picks.find((p, i) => i !== s.seat && p !== null); };
+      assert.equal(await cur(), undefined); await tap('#piece'); await layout(name); assert.match(await text('#big h2'), /作品/); await shot('big-piece');
+      assert.match(await js(`document.querySelector('.flip').getAttribute('aria-label')`), /作品：.+翻到候选图/);
+      await tap('.flip'); assert.match(await text('#big h2'), /A1/); await layout(name); await shot('big-scene');
+      await tap('[data-big=next]'); await tap('[data-big=next]'); await tap('[data-big=prev]'); assert.match(await text('#big h2'), /B1/); await tap('[data-big=piece]'); await tap('[data-big=scene]');
+      assert.match(await js(`document.querySelector('.flip').getAttribute('aria-label')`), /B1 .+画面有.+翻到作品/); assert.equal(await cur(), undefined);
+      const big = await js(`document.querySelector('.flip').getBoundingClientRect().width/document.querySelector('#piece').getBoundingClientRect().width`); assert.ok(big > 1.7, '大图只放大了 ' + big);
+      await tap('[data-big=pick]'); assert.equal(await cur(), 1); assert.equal(await js(`document.querySelectorAll('#big *').length`), 0); assert.match(await js(`document.querySelector('#chosen').getAttribute('aria-label')`), /你选了 B1/);
+      await tap('#chosen'); assert.match(await text('#big h2'), /B1/); assert.match(await text('[data-big=pick]'), /已选/); await tap('[data-big=close]');
     };
 
     for (const [w, h] of [[320, 568], [390, 844], [430, 932]].filter(v => !ONLY || ONLY === String(v[0]))) {
@@ -267,6 +280,10 @@ async function main() {
     for (let i = 0; i < 30 && seen.size < 2; i++) { await tap('[data-act=duo]'); if (await js(`document.getElementById('ask').open`)) await tap('[data-yes]'); await sleep(450); seen.add((await saved()).group); await tap('[data-act=home]'); await sleep(450); }
     assert.equal(seen.size, 2); await tap('[data-act=resume]'); await sleep(450); await tap('[data-act=uncover]'); await sleep(450); await tap('.target'); assert.ok(await leak() > 0);
     await js(`dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))`); assert.equal(await leak(), 0); assert.equal(await js(`document.querySelectorAll('dialog[open],dialog *').length`), 0); assert.match(await text('h1'), /请交给甲/);
+    /* 真的离开再按“后退”，私密画面同样不能露出来。 */
+    await tap('[data-act=uncover]'); await sleep(450); assert.ok(await leak() > 0); await send('Page.navigate', { url: 'about:blank' }); await sleep(300);
+    { const nav = await send('Page.getNavigationHistory'); await send('Page.navigateToHistoryEntry', { entryId: nav.entries[nav.currentIndex - 1].id }); await sleep(500); }
+    assert.equal(await leak() - await js(`document.querySelectorAll('.hero .scene,.hero .work').length`), 0); if (await js(`!!document.querySelector('[data-act=resume]')`)) { await tap('[data-act=resume]'); await sleep(450); } assert.match(await text('h1'), /请交给甲/); done('离开页面后按“后退”回来，仍要重新接手');
     await tap('[data-act=uncover]'); await sleep(450); const mineNow = await saved();
     await js(`new Promise(ok=>{const f=document.createElement('iframe');f.src='about:blank';document.body.appendChild(f);const s=JSON.parse(localStorage.getItem('jiuge-zaojing:session'));s.seq+=1;f.contentWindow.localStorage.setItem('jiuge-zaojing:session',JSON.stringify(s));setTimeout(()=>{f.remove();ok()},200)})`);
     assert.equal(await text('h1'), '九格造景局'); assert.match(await text('#toast'), /另一个页面/); assert.equal((await saved()).seq, mineNow.seq + 1); done('随机图组、离页遮屏、另一页改动后让位');

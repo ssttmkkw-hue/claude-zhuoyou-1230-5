@@ -100,6 +100,11 @@ figcaption { margin-top: 4px; font-size: 14px; color: var(--soft); }
 /* 猜图：九幅候选按剩余高度缩放 */
 .match { grid-template-columns: repeat(2, var(--m)); justify-content: center; }
 .void { height: 100%; aspect-ratio: 1; display: grid; place-content: center; text-align: center; font-size: 14px; color: var(--soft); border: 1.5px dashed var(--soft); border-radius: 4px; }
+.look { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 4px; background: none; text-align: left; }
+.look > * { pointer-events: none; }
+.lookhint { margin: -7px 0; text-align: center; font-size: 12px; line-height: 16px; color: var(--soft); }
+.flip { display: block; width: min(100%, 100dvh - 210px); margin-inline: auto; padding: 0; border: 0; border-radius: 4px; background: none; text-align: left; } .flip > * { pointer-events: none; }
+#big .row .btn { padding: 0 4px; }
 .tabs .btn { padding: 0 4px; }
 .guess { --m: min(calc(50vw - 17px), 213px, max(118px, 25dvh)); }
 .wallgrid.picks { --p: max(48px, min(calc(33.3vw - 18px), 134px, (100dvh - var(--m) - 280px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 3)); flex: 1; align-content: center; gap: 4px 6px; }

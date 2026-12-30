@@ -36,6 +36,7 @@
   /* 对局中只认这一局的图墙，首页上是正在翻看的那组。 */
   const wall = () => scenes.groups[screen === 'play' && game ? game.group : browsing];
   const title = i => `<span class="coord">${coord(i)}</span>${wall()[i].name}`;
+  const sight = i => '画面有' + wall()[i].things.split(' ').join('、');   // 只念看得见的东西
   const scored = () => game.mode !== 'solo';
   const passing = () => game.mode === 'duo' || game.mode === 'trio';   // 需要传机
   const name = i => (game.mode === 'versus' && i === 0 ? '你' : SEATS[i]);
@@ -108,6 +109,34 @@
   const whyEl = makeDialog('why', '电脑的比对过程');
   whyEl.addEventListener('click', e => { if (e.target.closest('[data-close]')) whyEl.close(); });
 
+  /* 猜图时的大图：同一位置来回翻看作品与候选图，看中了再选。 */
+  const bigEl = makeDialog('big', '放大对比');
+  let big = null;            // { at, piece }
+  function drawBig() {
+    const v = mine(), w = v.works[of], { at, piece } = big;
+    bigEl.innerHTML = `<header class="bar"><h2 aria-live="polite">${piece ? '封存的作品' : title(at)}</h2><button class="btn" data-big="close">收起</button></header>
+      <button class="flip" data-big="flip" aria-label="${piece ? pieces.label(w.tool, w.data) : `${coord(at)} ${wall()[at].name}，${sight(at)}`}。点一下翻到${piece ? '候选图' : '作品'}">${piece ? work(w) : scenes.svg(wall()[at])}</button>
+      <div class="row" role="group" aria-label="看哪一张"><button class="btn" data-big="piece" aria-pressed="${piece}">作品</button><button class="btn" data-big="scene" aria-pressed="${!piece}">${coord(at)} ${wall()[at].name}</button></div>
+      <div class="row three"><button class="btn" data-big="prev">上一幅</button><button class="btn" data-big="pick">${v.picks[of] === at ? `已选 ${coord(at)}` : `选 ${coord(at)}`}</button><button class="btn" data-big="next">下一幅</button></div>`;
+  }
+  function openBig(piece) {
+    const at = mine().picks[of];
+    big = { at: at === null ? 0 : at, piece };
+    drawBig();
+    bigEl.showModal();
+  }
+  bigEl.addEventListener('click', e => {
+    const b = e.target.closest('[data-big]');
+    if (!b) return;
+    const v = b.dataset.big;
+    if (v === 'close') return bigEl.close();
+    if (v === 'pick') { act({ type: 'pick', of, at: big.at }); bigEl.close(); return patchGuess(); }
+    if (v === 'prev' || v === 'next') big = { at: (big.at + (v === 'next' ? 1 : 8)) % 9, piece: false };
+    else big.piece = v === 'flip' ? !big.piece : v === 'piece';
+    drawBig();
+    bigEl.querySelector(`[data-big="${v}"]`).focus();
+  });
+
   function ask({ head, body = '', yes, no, onYes }) {
     askEl.innerHTML = `<h2>${head}</h2>${body}<div class="row${no ? '' : ' one'}">${no ? `<button class="btn" data-no autofocus>${no}</button>` : ''}<button class="btn main" data-yes>${yes}</button></div>`;
     if (no) askEl.querySelector('[data-no]').onclick = () => askEl.close();
@@ -125,10 +154,10 @@
     const head = h => `<header class="bar"><h2>${h}</h2><button class="btn" data-wall="close">收起</button></header>`;
     if (zoom === null) {
       wallEl.innerHTML = head(screen === 'play' ? `图墙，${GROUP_NAMES[game.group]}` : '图墙') + tabs + `<div class="wallgrid">${wall().map((s, i) =>
-        `<button class="card${i === goal ? ' mine' : ''}" data-wall="${i}" aria-label="${coord(i)} ${s.name}${i === goal ? '，你的目标' : ''}，放大查看">${scenes.svg(s)}<span class="cap"><b>${coord(i)}</b>${s.name}</span></button>`).join('')}</div>
+        `<button class="card${i === goal ? ' mine' : ''}" data-wall="${i}" aria-label="${coord(i)} ${s.name}，${sight(i)}${i === goal ? '，你的目标' : ''}，放大查看">${scenes.svg(s)}<span class="cap"><b>${coord(i)}</b>${s.name}</span></button>`).join('')}</div>
         <p class="note">点任意一幅放大。${goal >= 0 ? '深色底的是你这次要造的景。' : ''}</p>`;
     } else {
-      wallEl.innerHTML = head(title(zoom)) + `<div class="zoom">${scenes.svg(wall()[zoom])}</div>
+      wallEl.innerHTML = head(title(zoom)) + `<div class="zoom" role="img" aria-label="${sight(zoom)}">${scenes.svg(wall()[zoom])}</div>
         ${goal < 0 ? '' : `<p class="note">${zoom === goal ? '这是你这次要造的景。' : '对照看看，它和你的目标差在哪里。'}</p>`}
         <div class="row three"><button class="btn" data-wall="${(zoom + 8) % 9}">上一幅</button><button class="btn" data-wall="all">全部</button><button class="btn" data-wall="${(zoom + 1) % 9}">下一幅</button></div>`;
     }
@@ -217,7 +246,7 @@
   function buildHTML() {
     const v = mine(), t = v.target;
     return `${top(scored() ? `${name(v.seat)}，第 ${v.round + 1} 轮` : `第 ${v.round + 1} / ${ROUNDS} 件`)}
-      <button class="target" data-act="zoom" aria-label="你的目标 ${coord(t)} ${wall()[t].name}，放大查看">${scenes.svg(wall()[t])}<span><small>你抽到的坐标，点开放大</small><strong>${title(t)}</strong><small><b>${TOOLS[v.tool].name}</b>　${TOOLS[v.tool].tip}</small></span></button>
+      <button class="target" data-act="zoom" aria-label="你的目标 ${coord(t)} ${wall()[t].name}，${sight(t)}，放大查看">${scenes.svg(wall()[t])}<span><small>你抽到的坐标，点开放大</small><strong>${title(t)}</strong><small><b>${TOOLS[v.tool].name}</b>　${TOOLS[v.tool].tip}</small></span></button>
       <div class="editor"></div>
       <button class="btn main seal" data-act="seal"></button>`;
   }
@@ -234,8 +263,9 @@
     if (of === null) of = (others.find(w => v.picks[w.seat] === null) || others[0]).seat;
     return `${top(`${name(v.seat)}来猜`)}
       <div class="row tabs" role="group" aria-label="要猜的作品">${others.map((w, k) => `<button class="btn" data-of="${w.seat}">作品${'一二'[k]}　<span></span></button>`).join('')}</div>
-      <div class="pair match"><figure id="piece"></figure><figure id="chosen"></figure></div>
-      <div class="wallgrid picks" role="group" aria-label="九幅候选">${wall().map((s, i) => `<button class="card" data-at="${i}" aria-label="${coord(i)} ${s.name}">${scenes.svg(s)}<span class="cap"><b>${coord(i)}</b>${s.name}</span></button>`).join('')}</div>
+      <div class="pair match"><button class="look" id="piece" data-look="1"></button><button class="look" id="chosen" data-look=""></button></div>
+      <p class="lookhint" aria-hidden="true">点上面的图，放大来回比</p>
+      <div class="wallgrid picks" role="group" aria-label="九幅候选">${wall().map((s, i) => `<button class="card" data-at="${i}" aria-label="${coord(i)} ${s.name}，${sight(i)}">${scenes.svg(s)}<span class="cap"><b>${coord(i)}</b>${s.name}</span></button>`).join('')}</div>
       <button class="btn main" data-act="confirm"></button>`;
   }
   function patchGuess() {
@@ -246,8 +276,11 @@
       b.querySelector('span').textContent = p === null ? '未猜' : coord(p);
     });
     app.querySelectorAll('[data-at]').forEach(b => { b.classList.toggle('mine', +b.dataset.at === at); b.setAttribute('aria-pressed', String(+b.dataset.at === at)); });
-    app.querySelector('#piece').innerHTML = work(w);
-    app.querySelector('#chosen').innerHTML = at === null ? '<div class="void">点下面的图<br>放到这里比一比</div>' : scenes.svg(wall()[at]);
+    const [piece, chosen] = ['#piece', '#chosen'].map(q => app.querySelector(q));
+    piece.innerHTML = work(w);
+    piece.setAttribute('aria-label', pieces.label(w.tool, w.data) + '。放大对比');
+    chosen.innerHTML = at === null ? '<div class="void">点下面的图<br>放到这里比一比</div>' : scenes.svg(wall()[at]);
+    chosen.setAttribute('aria-label', at === null ? '还没选图，逐幅放大对比' : `你选了 ${coord(at)} ${wall()[at].name}，放大对比`);
     const left = v.picks.some((p, i) => p === null && i !== v.seat);
     const b = app.querySelector('[data-act="confirm"]');
     b.setAttribute('aria-disabled', String(at === null));
@@ -261,7 +294,6 @@
   }
 
   /* ---------- 电脑为什么这么猜 ---------- */
-  const PLACE = ['左上', '上中', '右上', '左中', '正中', '右中', '左下', '下中', '右下'];
   const pct = v => Math.round(v * 100) + '%';
   /* 取整后分不出高下时多给一位小数。 */
   const versusText = (a, b) => (pct(a) === pct(b) ? [a, b].map(v => (v * 100).toFixed(1) + '%') : [pct(a), pct(b)]);
@@ -275,7 +307,7 @@
     if (x.tie) return `${eye.name}，有几幅分不出高下，抽签选了${wall()[a.at].name}。`;
     if (tool !== 4 && a.score < 0.2) return `${eye.name}，那里几乎没有东西可认，勉强选了${wall()[a.at].name}。`;
     if (tool === 4) return a.shared.length ? `${eye.name}，认出${a.shared.map(i => tools.STAMPS[i]).join('、')}。${close}。` : `${eye.name}，三枚章都对不上，勉强挑了一幅。`;
-    return `${eye.name}，${PLACE[x.zone]}格最说明问题。${close}。`;
+    return `${eye.name}，${pieces.PLACES[x.zone]}格最说明问题。${close}。`;
   }
   const whyHTML = (round, seat, by) => { const r = reading(round, seat, by); return `<p class="why">${reason(r)}<button class="btn" data-why="${round},${seat},${by}" aria-label="看${name(by)}怎么比对的">比对</button></p>`; };
   function openWhy(round, seat, by) {
@@ -392,12 +424,13 @@
       render();
       return app.querySelector(`[data-choice="${choice}"]`).focus({ preventScroll: true });
     }
+    if (b.dataset.look !== undefined) return openBig(!!b.dataset.look);
     if (b.dataset.of) { of = +b.dataset.of; return patchGuess(); }
     if (b.dataset.at) { act({ type: 'pick', of, at: +b.dataset.at }); return patchGuess(); }
     if (actions[b.dataset.act]) actions[b.dataset.act](b);
   });
 
-  const closeAll = () => [askEl, wallEl, whyEl].forEach(d => { if (d.open) d.close(); d.innerHTML = ''; });
+  const closeAll = () => [askEl, wallEl, whyEl, bigEl].forEach(d => { if (d.open) d.close(); d.innerHTML = ''; });
   /* 切到后台或离开页面就遮屏，回来（包括浏览器“后退”恢复的页面）要重新接手。 */
   function conceal() {
     if (!isPrivate() || covered) return;
