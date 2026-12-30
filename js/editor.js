@@ -9,7 +9,7 @@
   const FINGER = 20;        // 选取细小零件时放宽的像素
   const EDGE = 16;          // 拖出台面多少像素算取消
 
-  let ctx = null;           // { el, tool, draft(), canUndo(), edit(op) → 错误名或 null, toast(text) }
+  let ctx = null;           // { el, tool, draft(), canUndo(), edit(op) → 错误名或 null, toast(text) }，教学另有 cord、ghost()
   let sel = null;           // 彩砖：0–5 或 'erase'；长绳：{ i, p }；棍石与积木：零件序号
   let drag = null;
   let tap = null;           // 台面上的点按。不等 click：快速拖拽后浏览器可能吞掉下一次 click
@@ -28,7 +28,7 @@
     end();
     ctx = next;
     const k = T().key;
-    sel = k === 'cord' ? { i: 0, p: null } : null;
+    sel = k === 'cord' ? { i: ctx.cord || 0, p: null } : null;
     const btn = (act, text, name) => `<button class="btn" data-ed="${act}"${name ? ` aria-label="${name}"` : ''}>${text}</button>`;
     const canvas = tip => `<div class="board canvas" tabindex="0" role="group" aria-label="造景台。${tip}"></div>`;
     const undo = btn('undo', '撤销') + btn('clear', '清空');
@@ -110,8 +110,9 @@
         : s.t === 'poly' ? `<polygon class="halo" points="${pts}"/>`
           : `<polyline class="halo-line" points="${pts}"/><polyline points="${pts}" stroke="${s.c}" stroke-width="${s.w}" stroke-linecap="round"/>`;
     }
-    const empty = !list.length && !extra ? `<text class="hint" x="50" y="${T().key === 'cord' ? 52 : 47}">${T().key === 'cord' ? '点一下放一个绳点' : '先选零件，再点台面'}</text>${T().key === 'cord' ? '' : '<text class="hint" x="50" y="57">也可以直接拖上来</text>'}` : '';
-    $('.canvas').innerHTML = draw(list, 'plain', GUIDE + extra + empty);
+    const ghost = ctx.ghost ? ctx.ghost() : '';   // 教学时垫在底下的虚线
+    const empty = !list.length && !extra && !ghost ? `<text class="hint" x="50" y="${T().key === 'cord' ? 52 : 47}">${T().key === 'cord' ? '点一下放一个绳点' : '先选零件，再点台面'}</text>${T().key === 'cord' ? '' : '<text class="hint" x="50" y="57">也可以直接拖上来</text>'}` : '';
+    $('.canvas').innerHTML = draw(list, 'plain', GUIDE + ghost + extra + empty);
   }
 
   /* ---------- 选取与落位 ---------- */

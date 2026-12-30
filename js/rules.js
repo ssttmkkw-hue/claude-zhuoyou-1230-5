@@ -15,7 +15,7 @@
   const HUMANS = { solo: 1, versus: 1, duo: 2, trio: 3 };
   const LEVELS = 2;           // 电脑的眼力档位
 
-  const GROUPS = 2;           // 图墙的组数
+  const GROUPS = 3, MIXED = 2, SCENES = 18;   // 图墙：第一组、第二组、混编。混编另记九幅图的编号 deck
 
   const isInt = (n, lo, hi) => Number.isInteger(n) && n >= lo && n < hi;
   const coord = i => 'ABC'[i % 3] + (Math.floor(i / 3) + 1);
@@ -38,10 +38,10 @@
   const freshRound = () => ({ works: [], guesses: [] });
   const noPicks = s => Array(players(s)).fill(null);
 
-  function newGame({ seed, mode, id, level = 0, group = 0 }) {
+  function newGame({ seed, mode, id, level = 0, group = 0, deck = null }) {
     seed = seed >>> 0;
     const bag = makeBag(seed);
-    const s = { v: VERSION, id, mode, level, group, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
+    const s = { v: VERSION, id, mode, level, group, deck: group === MIXED ? deck : null, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
     s.draft = TOOLS[toolOf(0, 0)].empty();
     s.picks = noPicks(s);
     return s;
@@ -127,7 +127,7 @@
     const active = s.seat === seat;
     const open = s.phase !== 'build';
     return {
-      id: s.id, seq: s.seq, mode: s.mode, level: s.level, group: s.group, round: s.round, phase: s.phase, seat, active,
+      id: s.id, seq: s.seq, mode: s.mode, level: s.level, group: s.group, deck: s.deck, round: s.round, phase: s.phase, seat, active,
       tool: toolOf(seat, s.round), target: targetOf(s, seat, s.round), totals: totals(s),
       draft: active && s.phase === 'build' ? s.draft : null,
       canUndo: active && s.phase === 'build' && s.history.length > 0,
@@ -143,6 +143,8 @@
       if (!s || s.v !== VERSION || !Object.prototype.hasOwnProperty.call(PLAYERS, s.mode)) return null;
       if (s.level === undefined) s.level = 0;   // 第 2 轮的存档没有这一项
       if (s.group === undefined) s.group = 0;   // 第 3 轮以前只有一组图
+      if (s.deck === undefined) s.deck = null;   // 第 5 轮以前没有混编
+      if (s.group === MIXED ? !(Array.isArray(s.deck) && s.deck.length === CELLS && s.deck.every(i => isInt(i, 0, SCENES)) && new Set(s.deck).size === CELLS) : s.deck !== null) return null;
       if (!isInt(s.level, 0, LEVELS) || !isInt(s.group, 0, GROUPS)) return null;
       if (!isInt(s.seed, 0, 4294967296) || !isInt(s.id, 0, Number.MAX_SAFE_INTEGER) || !isInt(s.seq, 0, Number.MAX_SAFE_INTEGER)) return null;
       const n = players(s), bag = makeBag(s.seed);
@@ -171,5 +173,5 @@
     }
   }
 
-  G.rules = { GROUPS, CELLS, COPIES, ROUNDS, SEATS, coord, makeBag, newGame, players, isBot, botTurn, lotOf, toolOf, targetsOf, apply, scoreRound, resultOf, totals, ranking, view, restore };
+  G.rules = { GROUPS, SCENES, CELLS, COPIES, ROUNDS, SEATS, coord, makeBag, newGame, players, isBot, botTurn, lotOf, toolOf, targetsOf, apply, scoreRound, resultOf, totals, ranking, view, restore };
 })(globalThis);

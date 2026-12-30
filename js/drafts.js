@@ -129,8 +129,16 @@
     }
     return all.sort((x, y) => y.gap - x.gap).slice(0, SPARE).map(x => x.d);
   }
-  const cache = new WeakMap();
+  const cache = new WeakMap(), stamped = new WeakMap();
+  /* 印章要和同墙的图拉开，换了图墙得重挑，所以按图墙分开存。 */
+  function printsOf(scene, wall) {
+    if (!stamped.has(wall)) stamped.set(wall, new Map());
+    const m = stamped.get(wall);
+    if (!m.has(scene)) m.set(scene, prints(scene, wall));
+    return m.get(scene);
+  }
   function of(scene, tool, wall) {
+    if (tool === 4) return printsOf(scene, wall).slice(0, 2);
     let c = cache.get(scene);
     if (!c) cache.set(scene, c = []);
     if (!c[tool]) {
@@ -138,10 +146,9 @@
       c[tool] = [() => bricks(scene),
         () => t.cord.map(d => [0, 1].map(i => (d[i] ? [0, 2, 4, 6].map(k => [d[i][k], d[i][k + 1]]) : []))),
         () => t.stick.map(d => lay(2, [0, 1, 2, 3].map(i => d.s[i]).concat(d.o))),
-        () => t.block.map(d => lay(3, d)),
-        () => prints(scene, wall)][tool]();
+        () => t.block.map(d => lay(3, d))][tool]();
     }
-    return tool === 4 ? c[tool].slice(0, 2) : c[tool];
+    return c[tool];
   }
 
   /* 同一份草案换个手势：挪一挪、转一转、少放一件、换一格颜色或换一组章。
@@ -155,7 +162,7 @@
       const c = [near[0], slack < 0.05 ? near[1] : near[0], f.most[z]][pick(3)];
       return data.map((v, i) => (i === z ? c : v));
     }
-    if (tool === 4) { of(scene, 4, wall); const all = cache.get(scene)[4]; return G.rng.shuffle(all[pick(all.length)], pick(1e6)).list; }
+    if (tool === 4) { const all = printsOf(scene, wall); return G.rng.shuffle(all[pick(all.length)], pick(1e6)).list; }
     if (tool === 1) {
       /* 重合的绳点一起动，围拢的形状不会散开。 */
       const moved = new Map(), fit = v => Math.max(2, Math.min(98, v));

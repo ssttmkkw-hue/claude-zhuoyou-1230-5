@@ -130,6 +130,31 @@
         poly(N, 32, 22, 54, 8, 46, 26), poly(N, 32, 44, 50, 34, 44, 50), rect(W, 52, 54, 38, 24), poly(B, 44, 57, 71, 32, 98, 57), rect(I, 65, 63, 12, 15)] }
   ];
 
+  /* 混编：从十八幅里挑九幅，两组各四五幅，先放进一对题材相近的，再补满并打乱。
+     编号 = 组 × 9 + 组内位置。CLASH 里的两幅会让某件电脑草案分不清，不同时出现。 */
+  const ALL = GROUP_1.concat(GROUP_2), MIXED = 2;
+  const TWINS = [[0, 1], [9, 10], [4, 15], [8, 16], [3, 11], [2, 13], [0, 12], [6, 10], [5, 14], [7, 9], [7, 17]], CLASH = [[6, 17]];
+  const side = i => (i < 9 ? 0 : 1);
+  function deal(seed) {
+    let st = seed >>> 0;
+    const roll = () => { const r = G.rng.next(st); st = r.state; return r.value; };
+    const deck = TWINS[Math.floor(roll() * TWINS.length)].slice(), most = roll() < 0.5 ? [5, 4] : [4, 5];
+    const rest = G.rng.shuffle(ALL.map((_, i) => i), Math.floor(roll() * 4294967296)).list;
+    rest.forEach(i => {
+      if (deck.includes(i) || deck.filter(k => side(k) === side(i)).length >= most[side(i)]) return;
+      if (!CLASH.some(p => p.includes(i) && p.some(k => deck.includes(k)))) deck.push(i);
+    });
+    return G.rng.shuffle(deck, Math.floor(roll() * 4294967296)).list;
+  }
+  /* 一局的图墙。混编时同一副 deck 总给同一个数组，草案缓存才认得。 */
+  let last = { key: '', wall: null };
+  function wallOf(group, deck) {
+    if (group !== MIXED) return [GROUP_1, GROUP_2][group];
+    const key = deck.join();
+    if (last.key !== key) last = { key, wall: deck.map(i => ALL[i]) };
+    return last.wall;
+  }
+
   const shapes = s => s.sky.concat(s.land, s.main);
   const pairs = p => p.reduce((a, v, i) => a + (i ? (i % 2 ? ',' : ' ') : '') + v, '');
 
@@ -144,5 +169,5 @@
   const svg = s => draw(shapes(s), 'scene');
 
   G.shape = { rect, circle, poly, line, arc, draw };
-  G.scenes = { COLORS, groups: [GROUP_1, GROUP_2], shapes, svg };
+  G.scenes = { COLORS, groups: [GROUP_1, GROUP_2], MIXED, TWINS, CLASH, deal, wallOf, shapes, svg };
 })(globalThis);

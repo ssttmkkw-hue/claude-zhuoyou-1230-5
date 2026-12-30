@@ -8,12 +8,13 @@ const wall = scenes.groups[0], walls = scenes.groups;
 const T5 = [0, 1, 2, 3, 4];
 const clone = x => JSON.parse(JSON.stringify(x));
 const top = (tool, d, eye, w = wall) => ai.rank(tool, d, w, eye)[0].at;
-const moveOf = s => ai.move(rules.view(s, s.seat), walls[s.group], rules.lotOf(s, s.round, s.seat));
+const moveOf = s => ai.move(rules.view(s, s.seat), scenes.wallOf(s.group, s.deck), rules.lotOf(s, s.round, s.seat));
 const act = (s, a) => { const r = rules.apply(s, { id: s.id, seat: s.seat, seq: s.seq, ...a }); assert.ok(r.ok, r.error); return r.state; };
 /* 真人那席用现成作品直接落子：把草案当作编辑结果塞进局面，再走正常封存。 */
 const human = (s, data) => act({ ...s, draft: data }, { type: 'seal' });
 const bots = s => { while (rules.botTurn(s)) { assert.deepEqual(rules.restore(JSON.stringify(s)), s); s = act(s, moveOf(s)); } return s; };
-const start = (seed, level = 0, mode = 'versus', group = 0) => rules.newGame({ seed, mode, id: 1, level, group });
+const start = (seed, level = 0, mode = 'versus', group = 0, deck = null) => rules.newGame({ seed, mode, id: 1, level, group, deck });
+const ALL = walls.flat();
 function dice(seed) { let st = seed; return () => { const r = rng.next(st); st = r.state; return r.value; }; }
 
 test('两组共九十个场景材料组合：两种草案都合法且不同，至少一种能唯一命中', () => {
@@ -132,16 +133,17 @@ test('真人不能整件上交，电脑席不能逐步编辑，非法作品被�
   const old = clone(start(4)); delete old.level; assert.equal(rules.restore(JSON.stringify(old)).level, 0);
   assert.equal(rules.restore(JSON.stringify({ ...start(4), level: 2 })), null);
   delete old.group; assert.equal(rules.restore(JSON.stringify(old)).group, 0);
-  assert.equal(rules.GROUPS, walls.length);
+  assert.equal(rules.GROUPS, walls.length + 1); assert.equal(rules.SCENES, ALL.length);
   assert.equal(rules.restore(JSON.stringify(start(4, 0, 'versus', 1))).group, 1); assert.equal(rules.view(start(4, 0, 'versus', 1), 0).group, 1);
   for (const group of [2, -1, '1', null]) assert.equal(rules.restore(JSON.stringify({ ...start(4), group })), null);
 });
 
 test('一人对两台电脑：整局可复现，每个猜测都能用 explain 复述，认真玩有机会赢', () => {
-  for (const [group, wall] of walls.entries()) for (const level of [0, 1]) {
+  for (const group of [0, 1, 2]) for (const level of [0, 1]) {
     const roll = dice(2026); let win = 0, sum = [0, 0, 0]; const games = 60;
     for (let seed = 1; seed <= games; seed++) {
-      let s = start(seed, level, 'versus', group); const log = [];
+      const deck = group === 2 ? scenes.deal(seed) : null, wall = scenes.wallOf(group, deck);
+      let s = start(seed, level, 'versus', group, deck); const log = [];
       for (let r = 0; r < 5; r++) {
         const goal = rules.targetsOf(s, r), tool = rules.toolOf(0, r);
         /* 模拟一位认真的真人：造得清楚，猜图八成五猜对。 */
@@ -158,9 +160,9 @@ test('一人对两台电脑：整局可复现，每个猜测都能用 explain �
         s = act(s, { type: 'next' });
       }
       const t = rules.totals(s); t.forEach((v, i) => { sum[i] += v; }); if (t[0] === Math.max(...t)) win++;
-      if (seed === 1) { let again = start(1, level, 'versus', group); again = bots(human(again, s.rounds[0].works[0])); assert.deepEqual(again.rounds[0].works, s.rounds[0].works); }
+      if (seed === 1) { let again = start(1, level, 'versus', group, deck); again = bots(human(again, s.rounds[0].works[0])); assert.deepEqual(again.rounds[0].works, s.rounds[0].works); }
     }
-    console.log(`第 ${group + 1} 组${ai.LEVELS[level]}：平均分 ${sum.map(v => (v / games).toFixed(1)).join(' / ')}，真人夺冠或并列 ${(win / games * 100).toFixed(0)}%`);
+    console.log(`${['第一组', '第二组', '混编'][group]}${ai.LEVELS[level]}：平均分 ${sum.map(v => (v / games).toFixed(1)).join(' / ')}，真人夺冠或并列 ${(win / games * 100).toFixed(0)}%`);
     if (!level) assert.ok(win / games > 0.35);
   }
 });
@@ -170,4 +172,44 @@ test('两人加一台电脑：只有丙席由电脑坐', () => {
   const play = d => { s = human(s, d); };
   play(drafts.of(wall[1], 0, wall)[0]); assert.equal(rules.botTurn(s), false); play(drafts.of(wall[2], 1, wall)[0]); assert.equal(rules.botTurn(s), true);
   s = bots(s); assert.deepEqual([s.phase, s.seat], ['guess', 0]);
+});
+
+test('混编发图：九幅不重复，两组各四五幅，必有一对题材相近，避开分不清的搭配，同种子可复现', () => {
+  const seen = Array(18).fill(0), kinds = new Set();
+  for (let seed = 0; seed < 3000; seed++) {
+    const d = scenes.deal(seed * 7919), left = d.filter(i => i < 9).length;
+    assert.equal(d.length, 9); assert.equal(new Set(d).size, 9); assert.ok(d.every(i => i >= 0 && i < 18)); assert.ok(left === 4 || left === 5);
+    assert.ok(scenes.TWINS.some(p => p.every(i => d.includes(i)))); assert.ok(!scenes.CLASH.some(p => p.every(i => d.includes(i))));
+    assert.deepEqual(scenes.deal(seed * 7919), d); d.forEach(i => seen[i]++); kinds.add(d.slice().sort((a, b) => a - b).join());
+  }
+  console.log(`三千局混编：${kinds.size} 种图墙，每幅出现 ${Math.min(...seen)}–${Math.max(...seen)} 次`);
+  assert.ok(kinds.size > 2000); assert.ok(Math.min(...seen) > 900);
+  const d = scenes.deal(5); assert.equal(scenes.wallOf(2, d), scenes.wallOf(2, d.slice())); assert.deepEqual(scenes.wallOf(2, d), d.map(i => ALL[i])); assert.equal(scenes.wallOf(1, null), walls[1]);
+});
+
+test('混编必可辨：每幅每种材料都有一份草案胜过全部十七幅，例外只有列明的搭配', () => {
+  /* 草案对十七幅都占优，那么随便抽哪九幅同墙都占优。印章按墙现挑，只会更好。 */
+  let n = 0; const need = new Set();
+  T5.forEach(t => ALL.forEach((s, i) => {
+    const home = walls[Math.floor(i / 9)], list = t === 4 ? drafts.of(s, 4, ALL) : drafts.of(s, t, home);
+    const lose = list.map(d => { const r = ai.rank(t, d, ALL), own = r.find(o => o.at === i).score; return r.filter(o => o.at !== i && own - o.score <= 0.01).map(o => o.at); });
+    n++; lose.sort((a, b) => a.length - b.length)[0].forEach(j => need.add([i, j].sort((a, b) => a - b).join()));
+  }));
+  assert.equal(n, 90); assert.deepEqual([...need], scenes.CLASH.map(p => p.join()));
+});
+
+test('混编对局：换墙后印章重挑，存档带着图墙，坏图墙不采用', () => {
+  const a = scenes.deal(1), s = start(9, 0, 'versus', 2, a);
+  assert.deepEqual(rules.restore(JSON.stringify(s)), s); assert.deepEqual(rules.view(s, 0).deck, a);
+  for (const deck of [null, [], a.slice(1), a.slice(1).concat(18), a.slice(1).concat(a[1]), a.slice(1).concat('0'), 'x']) assert.equal(rules.restore(JSON.stringify({ ...s, deck })), null);
+  assert.equal(rules.restore(JSON.stringify({ ...start(9), deck: a })), null);
+  const old = clone(start(9)); delete old.deck; assert.equal(rules.restore(JSON.stringify(old)).deck, null);
+  for (let k = 0; k < 40; k++) { const w = scenes.wallOf(2, scenes.deal(k)); w.forEach((x, i) => assert.equal(top(4, drafts.of(x, 4, w)[0], undefined, w), i)); }
+});
+
+test('教学用的例子成立：只有桥拱时上边的认不出，补上桥面两台都认出', () => {
+  const arch = [[12, 74], [24, 44], [76, 44], [88, 74]], deck = [[8, 28], [36, 28], [64, 28], [92, 28]], r = dice(3);
+  assert.notEqual(top(1, [arch, []], ai.eyeOf(1, 0)), 0); assert.equal(top(1, [arch, []], ai.eyeOf(2, 0)), 0);
+  for (let k = 0; k < 50; k++) { const d = [arch, deck].map(c => c.map(p => p.map(v => Math.max(2, Math.min(98, Math.round(v + (r() - 0.5) * 10)))))); [1, 2].forEach(b => assert.equal(top(1, d, ai.eyeOf(b, 0)), 0)); }
+  assert.equal(top(0, drafts.of(wall[1], 0, wall)[0]), 1);
 });

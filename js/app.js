@@ -1,23 +1,22 @@
-/* 流程层：首页、传机、造景、猜图、揭晓、总榜。局面只经 rules.apply 改动，私密画面只读 rules.view。 */
+/* 流程层：首页、教学入口、传机、造景、猜图、揭晓、总榜。局面只经 rules.apply 改动，私密画面只读 rules.view。 */
 (function () {
   'use strict';
-  const { rules, tools, scenes, store, pieces, editor, ai } = globalThis.JG;
+  const { rules, tools, scenes, store, pieces, editor, ai, lesson } = globalThis.JG;
   const { ROUNDS, SEATS, coord } = rules;
   const { TOOLS } = tools;
-  const GROUP_NAMES = ['第一组', '第二组'];
-  const RANDOM = GROUP_NAMES.length;
+  const GROUP_NAMES = ['第一组', '第二组', '混编'], FIXED = scenes.groups.length, MIXED = scenes.MIXED;
   const app = document.getElementById('app');
   const toastEl = document.getElementById('toast');
   const BOT_PAUSE = 500;     // 先让“电脑在动手”画出来，再开始计算
   const PHASE_GUARD = 400;   // 换画面后短暂不收点击，防止连点穿透到新按钮
 
   let game = store.load();
-  let screen = 'home';       // home | play
+  let screen = 'home';       // home | lesson | play
   let covered = true;        // 多人同机时私密画面前的遮屏
   const prefs = store.loadPrefs();
   const pref = (key, n, fallback) => (Number.isInteger(prefs[key]) && prefs[key] >= 0 && prefs[key] < n ? prefs[key] : fallback);
   let level = pref('level', ai.LEVELS.length, game ? game.level : 0);
-  let choice = pref('choice', RANDOM + 1, game ? game.group : 0);   // 下一局用哪组图，末位是随机
+  let choice = pref('choice', GROUP_NAMES.length, game ? game.group : 0);   // 下一局用哪组图
   let browsing = 0;          // 在首页翻看的是哪组图
   let botTimer;
   let of = null;             // 正在猜哪一席的作品
@@ -34,12 +33,13 @@
   }
   const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
   /* 对局中只认这一局的图墙，首页上是正在翻看的那组。 */
-  const wall = () => scenes.groups[screen === 'play' && game ? game.group : browsing];
+  const wall = () => (screen === 'play' && game ? scenes.wallOf(game.group, game.deck) : scenes.groups[screen === 'lesson' ? 0 : browsing]);
+  const remember = () => store.savePrefs({ level, choice, learned: prefs.learned });
   const title = i => `<span class="coord">${coord(i)}</span>${wall()[i].name}`;
   const sight = i => '画面有' + wall()[i].things.split(' ').join('、');   // 只念看得见的东西
   const scored = () => game.mode !== 'solo';
   const passing = () => game.mode === 'duo' || game.mode === 'trio';   // 需要传机
-  const name = i => (game.mode === 'versus' && i === 0 ? '你' : SEATS[i]);
+  const name = i => (i === 0 && (screen === 'lesson' || game.mode === 'versus') ? '你' : SEATS[i]);
   const eyeOf = seat => ai.eyeOf(seat, game.level);
   const isPrivate = () => screen === 'play' && !!game && passing() && !rules.botTurn(game) && (game.phase === 'build' || game.phase === 'guess');
   const mine = () => rules.view(game, game.seat);
@@ -60,8 +60,8 @@
     const h = app.querySelector('h1');
     if (h) h.focus({ preventScroll: true });
   }
-  function start(seed, mode, group) {
-    game = rules.newGame({ seed, mode, level, group, id: Math.max(Date.now(), game ? game.id + 1 : 0) });
+  function start(seed, mode, group, deck) {
+    game = rules.newGame({ seed, mode, level, group, deck, id: Math.max(Date.now(), game ? game.id + 1 : 0) });
     persist();
     enter();
   }
@@ -144,13 +144,13 @@
     askEl.showModal();
   }
   function openWall(zoom) {
-    if (screen !== 'play') browsing = choice === RANDOM ? browsing : choice;
+    if (screen !== 'play') browsing = choice === MIXED ? browsing : choice;
     drawWall(zoom);
     if (!wallEl.open) wallEl.showModal();
   }
   function drawWall(zoom) {
     const goal = screen === 'play' && game.phase === 'build' && !rules.botTurn(game) && !(passing() && covered) ? mine().target : -1;
-    const tabs = screen === 'play' ? '' : `<div class="row" role="group" aria-label="翻看哪组图">${GROUP_NAMES.map((n, i) => `<button class="btn" data-group="${i}" aria-pressed="${i === browsing}">${n}</button>`).join('')}</div>`;
+    const tabs = screen === 'play' ? '' : `<div class="row" role="group" aria-label="翻看哪组图">${GROUP_NAMES.slice(0, FIXED).map((n, i) => `<button class="btn" data-group="${i}" aria-pressed="${i === browsing}">${n}</button>`).join('')}</div>`;
     const head = h => `<header class="bar"><h2>${h}</h2><button class="btn" data-wall="close">收起</button></header>`;
     if (zoom === null) {
       wallEl.innerHTML = head(screen === 'play' ? `图墙，${GROUP_NAMES[game.group]}` : '图墙') + tabs + `<div class="wallgrid">${wall().map((s, i) =>
@@ -180,6 +180,7 @@
   /* ---------- 画面 ---------- */
   function render() {
     editor.unmount();
+    if (screen === 'lesson') return lesson.render();
     if (screen === 'home' || !game) { app.className = 'home'; app.innerHTML = homeHTML(); return; }
     if (isPrivate() && covered) { app.className = 'cover'; app.innerHTML = coverHTML(); return; }
     if (rules.botTurn(game)) { app.className = 'cover'; app.innerHTML = botHTML(); return; }
@@ -211,21 +212,23 @@
     /* 首页的样张跟着所选的图组换。 */
     const demo = choice === 1 ? [[34, 56, 48, 36, 78, 36, 92, 56], [42, 56, 42, 79, 84, 79, 84, 56]] : [[12, 74, 24, 44, 76, 44, 88, 74], [40, 74, 42, 58, 58, 58, 60, 74]];
     const cords = demo.map((p, i) => ({ t: 'line', c: ['#2f4a86', '#b4502f'][i], w: 3, p }));
+    const fresh = !game && !prefs.learned, lead = going || fresh;
     return `<h1 tabindex="-1">九格造景局</h1>
       <p class="lead">用手边的材料造一幅景，让别人从九幅图里认出来。</p>
       <div class="pair hero"><figure>${scenes.svg(scenes.groups[choice === 1 ? 1 : 0][0])}<figcaption>原景</figcaption></figure><figure><div class="work free">${globalThis.JG.shape.draw(cords, 'plain')}</div><figcaption>两条绳</figcaption></figure></div>
       <div class="stack">
         ${going ? `<button class="btn main" data-act="resume">继续，${progress()}</button>` : ''}
-        <button class="btn${going ? '' : ' main'}" data-act="versus">一个人，对两台电脑</button>
+        ${fresh ? '<button class="btn main" data-act="lesson">第一次玩，跟着做一轮</button>' : ''}
+        <button class="btn${lead ? '' : ' main'}" data-act="versus">一个人，对两台电脑</button>
         <div class="row"><button class="btn" data-act="duo">两人加电脑</button><button class="btn" data-act="trio">三人同机</button></div>
-        <div class="row three"><button class="btn" data-act="solo">练材料</button><button class="btn" data-act="wall">图墙</button><button class="btn" data-act="help">规则</button></div>
-        <div class="level" role="group" aria-label="下一局的图墙" data-kind="choice"><span>用哪组图</span>${GROUP_NAMES.concat('随机').map((n, i) => `<button class="btn" data-choice="${i}" aria-pressed="${i === choice}">${n}</button>`).join('')}</div>
+        <div class="row ${fresh ? 'three' : 'four'}">${fresh ? '' : '<button class="btn" data-act="lesson">教学</button>'}<button class="btn" data-act="solo">练习</button><button class="btn" data-act="wall">图墙</button><button class="btn" data-act="help">规则</button></div>
+        <div class="level" role="group" aria-label="下一局的图墙" data-kind="choice"><span>用哪组图</span>${GROUP_NAMES.map((n, i) => `<button class="btn" data-choice="${i}" aria-pressed="${i === choice}">${n}</button>`).join('')}</div>
         <div class="level" role="group" aria-label="电脑眼力"><span>电脑眼力</span>${ai.LEVELS.map((n, i) => `<button class="btn" data-level="${i}" aria-pressed="${i === level}">${n}</button>`).join('')}</div>
         ${game && !going ? '<button class="btn" data-act="resume">回看上一局</button>' : ''}
       </div>
       <p class="note levelnote">${levelNote()}</p>`;
   }
-  const levelNote = () => (level ? '乙主要看画的上边，丙主要看下边，中间也会扫一眼，很少认错。' : '乙只看画的上边三格，丙只看下边三格。造景时两头都照顾到，才容易被认出来。') + '图组和眼力从下一局生效。';
+  const levelNote = () => (level ? '乙主要看画的上边，丙主要看下边，中间也会扫一眼，很少认错。' : '乙只看画的上边三格，丙只看下边三格。造景时两头都照顾到，才容易被认出来。') + (choice === MIXED ? '混编从两组里挑九幅，每局都不同，总有一对题材相近。' : '') + '图组和眼力从下一局生效。';
 
   function botHTML() {
     const names = SEATS.filter((_, i) => rules.isBot(game, i)).join('、');
@@ -346,8 +349,8 @@
       <div class="stack">${againHTML()}</div>`;
   }
 
-  const otherGroup = () => (game.group + 1) % GROUP_NAMES.length;
-  const againHTML = () => `<button class="btn main" data-act="other">换${GROUP_NAMES[otherGroup()]}图再来</button><button class="btn" data-act="fresh">还用这组图，换坐标</button><button class="btn" data-act="again">同样的图和坐标重玩</button>`;
+  const otherGroup = () => (game.group === MIXED ? MIXED : (game.group + 1) % FIXED);
+  const againHTML = () => `<button class="btn main" data-act="other">${game.group === MIXED ? '再混一组图' : `换${GROUP_NAMES[otherGroup()]}图再来`}</button><button class="btn" data-act="fresh">还用这组图，换坐标</button><button class="btn" data-act="again">同样的图和坐标重玩</button>`;
 
   /* 单人练习 */
   function compareHTML() {
@@ -365,8 +368,8 @@
   }
 
   /* ---------- 点按 ---------- */
-  function begin(mode, seed = newSeed(), group = choice === RANDOM ? newSeed() % RANDOM : choice) {
-    const go = () => start(seed, mode, group);
+  function begin(mode, seed = newSeed(), group = choice, deck = group === MIXED ? scenes.deal(newSeed()) : null) {
+    const go = () => start(seed, mode, group, deck);
     if (!game || game.phase === 'end') return go();
     ask({ head: '放弃进行中的这局？', body: `<p>${progress()}。已造好的作品和分数会清掉。</p>`, no: '留着', yes: '开新局', onYes: go });
   }
@@ -374,10 +377,15 @@
     versus: () => begin('versus'),
     duo: () => begin('duo'),
     trio: () => begin('trio'),
-    fresh: () => begin(game.mode, undefined, game.group),
+    fresh: () => begin(game.mode, undefined, game.group, game.deck),
     other: () => begin(game.mode, undefined, otherGroup()),
     solo: () => begin('solo'),
-    again: () => begin(game.mode, game.seed, game.group),
+    lesson: () => {
+      prefs.learned = 1; remember();
+      lesson.begin({ app, name, reason, title, toast, blocked: () => performance.now() < guardUntil, redraw: () => show('lesson'), play: () => begin('versus') });
+      show('lesson');
+    },
+    again: () => begin(game.mode, game.seed, game.group, game.deck),
     resume: enter,
     home: () => show('home'),
     uncover: () => { covered = false; show('play'); },
@@ -411,16 +419,17 @@
     if (performance.now() < guardUntil || editor.click(e)) return;
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.lesson) return lesson.click(b);
     if (b.dataset.why) return openWhy(...b.dataset.why.split(',').map(Number));
     if (b.dataset.level) {
       level = +b.dataset.level;
       app.querySelectorAll('[data-level]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
       app.querySelector('.levelnote').textContent = levelNote();
-      return store.savePrefs({ level, choice });
+      return remember();
     }
     if (b.dataset.choice) {
       choice = +b.dataset.choice;
-      store.savePrefs({ level, choice });
+      remember();
       render();
       return app.querySelector(`[data-choice="${choice}"]`).focus({ preventScroll: true });
     }
