@@ -1,0 +1,340 @@
+/* 编辑台：五套材料的画面与手势。改动一律通过 ctx.edit 交给裁判，自己只记“选中了什么”。
+   只跟踪一根手指。拖到台外松手、系统打断、切走页面、按 Esc 都算取消，局面不变。 */
+(function (root) {
+  'use strict';
+  const G = (root.JG = root.JG || {});
+  const { TOOLS, BRICKS, CORD_NAMES, POINTS, STAMPS, STAMP_COUNT, STEP, partShape, distance } = G.tools;
+  const { draw } = G.shape;
+  const DRAG_START = 9;     // 手指移动超过这个距离才算拖拽
+  const FINGER = 20;        // 选取细小零件时放宽的像素
+  const EDGE = 16;          // 拖出台面多少像素算取消
+
+  let ctx = null;           // { el, tool, draft(), canUndo(), edit(op) → 错误名或 null, toast(text) }
+  let sel = null;           // 彩砖：0–5 或 'erase'；长绳：{ i, p }；棍石与积木：零件序号
+  let drag = null;
+  let tap = null;           // 台面上的点按。不等 click：快速拖拽后浏览器可能吞掉下一次 click
+  let dragEnded = -1e9;
+
+  const T = () => TOOLS[ctx.tool];
+  const loose = () => !!T().kinds;
+  const $ = q => ctx.el.querySelector(q);
+  const cellLabel = (i, c) => `第 ${Math.floor(i / 3) + 1} 行第 ${i % 3 + 1} 列，${c === null ? '空格' : BRICKS[c].name}`;
+  const GUIDE = '<path class="guide" d="M33.3 0V100M66.7 0V100M0 33.3H100M0 66.7H100"/>';
+  const icon = kind => draw([partShape(kind, { x: 50, y: 50, r: 0 })], 'glyph').replace('0 0 100 100', '22 22 56 56');
+  const tray = (id, body, name) => `<button class="swatch${body.includes('<svg') ? ' part' : ''}" data-tray="${id}" aria-label="${name}">${body}</button>`;
+
+  /* ---------- 画面 ---------- */
+  function mount(next) {
+    end();
+    ctx = next;
+    const k = T().key;
+    sel = k === 'cord' ? { i: 0, p: null } : null;
+    const btn = (act, text, name) => `<button class="btn" data-ed="${act}"${name ? ` aria-label="${name}"` : ''}>${text}</button>`;
+    const canvas = tip => `<div class="board canvas" tabindex="0" role="group" aria-label="造景台。${tip}"></div>`;
+    const undo = btn('undo', '撤销') + btn('clear', '清空');
+    if (k === 'brick') {
+      ctx.el.innerHTML = `<div class="board" role="group" aria-label="九宫格编辑台">${Array(9).fill(0).map((_, i) => `<button class="cell" data-cell="${i}"></button>`).join('')}</div>
+        <div class="palette six" role="group" aria-label="彩砖">${BRICKS.map((b, i) => tray(i, G.pieces.brick(i), b.name)).join('')}</div>
+        <div class="row three tools">${btn('erase', '拆砖')}${undo}</div>`;
+    } else if (k === 'cord') {
+      ctx.el.innerHTML = `${canvas('回车放点，空格换点，方向键移动选中的点')}
+        <div class="palette two" role="group" aria-label="绳子">${CORD_NAMES.map((n, i) => `<button class="swatch cord k${i}" data-tray="${i}"><i></i>${n}<small></small></button>`).join('')}</div>
+        <div class="row three tools">${btn('take', '收绳')}${undo}</div>`;
+    } else if (loose()) {
+      const groups = k === 'stick' ? [0, 4] : T().kinds.map((_, i) => i);
+      ctx.el.innerHTML = `${canvas('回车放下零件，空格换选零件，方向键移动')}
+        <div class="palette ${k === 'stick' ? 'two' : 'six'}" role="group" aria-label="${T().name}">${groups.map(i => tray(i, icon(T().kinds[i]) + (k === 'stick' ? `<span>${T().kinds[i].name}<small></small></span>` : ''), T().kinds[i].name)).join('')}</div>
+        <div class="row five tools">${btn('left', '左转', '向左转 15 度')}${btn('right', '右转', '向右转 15 度')}${btn('take', '收回')}${undo}</div>`;
+    } else {
+      ctx.el.innerHTML = `<div class="slots"></div>
+        <div class="palette stamps" role="group" aria-label="印章，选三枚">${STAMPS.map((n, i) => `<button class="swatch stamp" data-stamp="${i}">${G.stamps.svg(i)}<span>${n}</span></button>`).join('')}</div>
+        <div class="row tools">${undo}</div>`;
+    }
+    patch();
+  }
+
+  /* 只更新变化的部分，保住键盘焦点；手指按着的元素也不会被换掉。 */
+  function patch() {
+    const d = ctx.draft(), k = T().key;
+    if (k === 'cord' && sel.p >= d[sel.i].length) sel.p = null;   // 撤销可能把选中的点撤掉
+    const press = (q, on) => ctx.el.querySelectorAll(q).forEach(e => e.setAttribute('aria-pressed', String(!!on(e))));
+    $('[data-ed="undo"]').disabled = !ctx.canUndo();
+    $('[data-ed="clear"]').disabled = JSON.stringify(d) === JSON.stringify(T().empty());
+    if (k === 'brick') {
+      d.forEach((c, i) => {
+        const el = $(`[data-cell="${i}"]`);
+        el.innerHTML = c === null ? '' : G.pieces.brick(c);
+        el.setAttribute('aria-label', cellLabel(i, c));
+      });
+      press('[data-tray]', e => +e.dataset.tray === sel);
+      press('[data-ed="erase"]', () => sel === 'erase');
+    } else if (k === 'stamp') {
+      $('.slots').innerHTML = Array(STAMP_COUNT).fill(0).map((_, i) => d[i] === undefined ? '<span class="slot"></span>' : `<span class="slot on">${G.stamps.svg(d[i])}<b>${STAMPS[d[i]]}</b></span>`).join('');
+      press('[data-stamp]', e => d.includes(+e.dataset.stamp));
+    } else {
+      paint(d);
+      if (k === 'cord') {
+        press('[data-tray]', e => +e.dataset.tray === sel.i);
+        d.forEach((c, i) => { $(`[data-tray="${i}"] small`).textContent = `${c.length}/${POINTS} 点`; });
+        $('[data-ed="take"]').disabled = !d[sel.i].length;
+      } else {
+        const on = sel !== null && d[sel];
+        const group = i => (k === 'stick' ? (i < 4 ? 0 : 4) : i);
+        press('[data-tray]', e => sel !== null && group(sel) === +e.dataset.tray);
+        ctx.el.querySelectorAll('[data-tray]').forEach(e => {
+          const g = +e.dataset.tray;
+          if (k === 'stick') e.querySelector('small').textContent = `剩 ${d.slice(g, g + 4).filter(x => !x).length}`;
+          else e.classList.toggle('used', !!d[g]);
+        });
+        $('[data-ed="take"]').disabled = !on;
+        $('[data-ed="left"]').disabled = $('[data-ed="right"]').disabled = !on || !T().kinds[sel].turn;
+      }
+    }
+    ctx.changed();
+  }
+
+  /* 自由摆放的台面。选中的零件描边，绳子的控制点带序号。 */
+  function paint(d) {
+    let extra = '';
+    const list = T().shapes(d);
+    if (T().key === 'cord') {
+      d.forEach((c, i) => c.forEach(([x, y], p) => {
+        const mine = i === sel.i;
+        extra += `<circle class="knot k${i}${mine ? ' mine' : ''}${mine && p === sel.p ? ' sel' : ''}" cx="${x}" cy="${y}" r="${mine ? 4.2 : 2}"/>` +
+          (mine ? `<text class="num" x="${x}" y="${y + 1.9}">${p + 1}</text>` : '');
+      }));
+    } else if (sel !== null && d[sel]) {
+      const s = partShape(T().kinds[sel], d[sel]);
+      const pts = s.p && s.p.join(' ');
+      extra = s.t === 'circle' ? `<circle class="halo" cx="${s.x}" cy="${s.y}" r="${s.r + 1.5}"/>`
+        : s.t === 'poly' ? `<polygon class="halo" points="${pts}"/>`
+          : `<polyline class="halo-line" points="${pts}"/><polyline points="${pts}" stroke="${s.c}" stroke-width="${s.w}" stroke-linecap="round"/>`;
+    }
+    const empty = !list.length && !extra ? `<text class="hint" x="50" y="${T().key === 'cord' ? 52 : 47}">${T().key === 'cord' ? '点一下放一个绳点' : '先选零件，再点台面'}</text>${T().key === 'cord' ? '' : '<text class="hint" x="50" y="57">也可以直接拖上来</text>'}` : '';
+    $('.canvas').innerHTML = draw(list, 'plain', GUIDE + extra + empty);
+  }
+
+  /* ---------- 选取与落位 ---------- */
+  function point(x, y) {
+    const r = $('.canvas').firstChild.getBoundingClientRect();
+    return { x: (x - r.left) / r.width * 100, y: (y - r.top) / r.height * 100, unit: 100 / r.width,
+      out: x < r.left - EDGE || x > r.right + EDGE || y < r.top - EDGE || y > r.bottom + EDGE };
+  }
+  const near = pt => Math.min(FINGER * pt.unit, 9);
+  function hitKnot(pt) {
+    let best = null;
+    ctx.draft()[sel.i].forEach(([x, y], p) => {
+      const d = Math.hypot(x - pt.x, y - pt.y);
+      if (d <= near(pt) && (!best || d < best.d)) best = { p, d, x, y };
+    });
+    return best;
+  }
+  /* 由近到远；同样近时选中的优先，其次是压在上面的。 */
+  function hitParts(pt) {
+    return ctx.draft().map((it, i) => it && { i, d: distance(partShape(T().kinds[i], it), pt.x, pt.y) })
+      .filter(h => h && h.d <= near(pt)).sort((a, b) => a.d - b.d || (b.i === sel) - (a.i === sel) || b.i - a.i);
+  }
+  function send(op) {
+    const error = ctx.edit(op);
+    if (error === 'full') ctx.toast(T().key === 'stamp' ? '已经选满三枚，先取下一枚' : '四个点都放好了，拖动圆点来改');
+    return error;
+  }
+  function pickTray(id) {
+    const d = ctx.draft();
+    if (T().key === 'cord') sel = { i: id, p: null };
+    else if (T().key === 'stick') {
+      const free = d.findIndex((it, i) => i >= id && i < id + 4 && !it);
+      if (free < 0) { ctx.toast(`${T().kinds[id].name}用完了，点台面上的来移动`); return false; }
+      sel = free;
+    } else if (T().key === 'brick') sel = sel === id ? null : id;
+    else sel = id;
+    return true;
+  }
+
+  function tapCanvas(x, y) {
+    const pt = point(x, y);
+    if (T().key === 'cord') {
+      const h = hitKnot(pt);
+      if (h) { sel.p = sel.p === h.p ? null : h.p; return patch(); }
+      /* 点到另一条绳，就切过去。 */
+      const other = 1 - sel.i, s = T().shapes(ctx.draft().map((c, i) => (i === other ? c : [])))[0];
+      if (sel.p === null && ctx.draft()[sel.i].length === POINTS && s && distance(s, pt.x, pt.y) <= near(pt)) { sel = { i: other, p: null }; return patch(); }
+      return send({ op: 'put', i: sel.i, p: sel.p, x: pt.x, y: pt.y });
+    }
+    if (sel !== null && !ctx.draft()[sel]) return send({ op: 'put', i: sel, x: pt.x, y: pt.y });
+    const hits = hitParts(pt);
+    if (hits.length) {
+      const next = hits[0].i === sel ? hits.find(h => h.i !== sel && h.d === hits[0].d) : hits[0];
+      if (next) { sel = next.i; patch(); }
+      return;
+    }
+    if (sel === null) return ctx.toast('先在下面选一个零件');
+    send({ op: 'put', i: sel, x: pt.x, y: pt.y });
+  }
+
+  /* 返回 true 表示这次点击归编辑台。 */
+  function click(e) {
+    const b = e.target.closest('[data-cell],[data-tray],[data-ed],[data-stamp],.canvas');
+    if (!ctx || !b || !ctx.el.contains(b)) return false;
+    const { cell, tray: t, ed, stamp } = b.dataset;
+    if (cell !== undefined) {
+      if (sel === null) ctx.toast(ctx.draft()[+cell] === null ? '先在下面选一块砖' : '选一块砖替换，或选“拆砖”');
+      else send(sel === 'erase' ? { op: 'erase', cell: +cell } : { op: 'place', cell: +cell, brick: sel });
+    } else if (t !== undefined) { if (pickTray(+t)) patch(); }
+    else if (stamp !== undefined) send({ op: 'toggle', i: +stamp });
+    else if (ed === 'undo') { ctx.undo(); }
+    else if (ed === 'clear') { if (!send({ op: 'clear' })) ctx.toast('已清空，可以撤销'); }
+    else if (ed === 'erase') { sel = sel === 'erase' ? null : 'erase'; patch(); }
+    else if (ed === 'take') { if (T().key === 'cord') sel.p = null; send({ op: 'take', i: T().key === 'cord' ? sel.i : sel }); }
+    else if (ed) send({ op: 'turn', i: sel, by: ed === 'left' ? -STEP : STEP });
+    return true;
+  }
+
+  function keydown(e) {
+    if (!ctx || !ctx.el.isConnected) return;
+    const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    const cell = e.target.closest('[data-cell]');
+    if (cell && move) {
+      e.preventDefault();
+      const i = +cell.dataset.cell, x = i % 3 + move[0], y = Math.floor(i / 3) + move[1];
+      if (x >= 0 && x < 3 && y >= 0 && y < 3) $(`[data-cell="${y * 3 + x}"]`).focus();
+      return;
+    }
+    if (!e.target.classList.contains('canvas') || !(move || e.key === 'Enter' || e.key === ' ')) return;
+    e.preventDefault();
+    const d = ctx.draft(), cord = T().key === 'cord';
+    if (e.key === ' ') {
+      if (cord) sel.p = d[sel.i].length ? ((sel.p === null ? -1 : sel.p) + 1) % d[sel.i].length : null;
+      else { const on = d.map((it, i) => it ? i : -1).filter(i => i >= 0); if (on.length) sel = on[(on.indexOf(sel) + 1) % on.length]; }
+      return patch();
+    }
+    const at = cord ? sel.p !== null && d[sel.i][sel.p] : sel !== null && d[sel];
+    if (e.key === 'Enter') {
+      if (cord) {
+        const n = d[sel.i].length;
+        if (!send({ op: 'put', i: sel.i, x: 20 + n * 20, y: 50 })) { sel.p = n; patch(); }
+      } else if (sel === null) ctx.toast('先在下面选一个零件');
+      else if (!at) send({ op: 'put', i: sel, x: 50, y: 50 });
+      return;
+    }
+    if (!at) return;
+    const x = cord ? at[0] : at.x, y = cord ? at[1] : at.y, step = e.shiftKey ? 1 : 4;
+    send({ op: 'put', i: cord ? sel.i : sel, p: cord ? sel.p : undefined, x: x + move[0] * step, y: y + move[1] * step });
+  }
+
+  /* ---------- 拖拽 ---------- */
+  function mark(i) {
+    ctx.el.querySelectorAll('.cell.over').forEach(el => el.classList.remove('over'));
+    if (i !== null) $(`[data-cell="${i}"]`).classList.add('over');
+  }
+  function dropCell(x, y) {
+    const el = document.elementFromPoint(x, y), c = el && el.closest('[data-cell]');
+    return c ? +c.dataset.cell : null;
+  }
+  function end() {
+    tap = null;
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (d.ghost) d.ghost.remove();
+    if ('prev' in d) sel = d.prev;   // 取消拖拽连选中也还原
+    if (d.on) { dragEnded = performance.now(); if (T().key === 'brick') mark(null); else patch(); }
+  }
+
+  function down(e) {
+    if (drag || !ctx || !ctx.el.isConnected || ctx.blocked() || !e.isPrimary || e.button !== 0) return;
+    const src = e.target.closest('.cell,[data-tray],.canvas');
+    if (!src || !ctx.el.contains(src)) return;
+    if (src.classList.contains('canvas')) tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    const base = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, ghost: null };
+    const k = T().key;
+    if (k === 'brick') {
+      const from = src.dataset.cell ? +src.dataset.cell : null;
+      const color = from === null ? +src.dataset.tray : ctx.draft()[from];
+      if (color === null) return;
+      drag = Object.assign(base, { from, color, body: G.pieces.brick(color) });
+      return;
+    }
+    if (src.dataset.tray !== undefined) {
+      if (k === 'cord') return;
+      drag = Object.assign(base, { tray: +src.dataset.tray, dx: 0, dy: 0, body: src.querySelector('svg').outerHTML });
+      return;
+    }
+    const pt = point(e.clientX, e.clientY);
+    if (k === 'cord') {
+      const h = hitKnot(pt);
+      if (!h && ctx.draft()[sel.i].length >= POINTS) return;
+      drag = Object.assign(base, { i: sel.i, p: h ? h.p : null, dx: h ? h.x - pt.x : 0, dy: h ? h.y - pt.y : 0 });
+    } else {
+      const fresh = sel !== null && !ctx.draft()[sel];
+      const h = fresh ? null : hitParts(pt)[0];
+      if (!fresh && !h) return;
+      const i = fresh ? sel : h.i, it = ctx.draft()[i];
+      drag = Object.assign(base, { i, dx: it ? it.x - pt.x : 0, dy: it ? it.y - pt.y : 0 });
+    }
+  }
+  const far = (e, p) => Math.hypot(e.clientX - p.x, e.clientY - p.y) >= DRAG_START;
+  function move(e) {
+    if (tap && e.pointerId === tap.id && far(e, tap)) tap = null;
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.on) {
+      if (!far(e, drag)) return;
+      if (loose()) drag.prev = sel;
+      if (drag.tray !== undefined) {
+        if (!pickTray(drag.tray)) { drag = null; dragEnded = performance.now(); return; }
+        drag.i = sel;
+      } else if (T().key !== 'brick' && T().key !== 'cord') sel = drag.i;
+      drag.on = true;
+      if (drag.body) {
+        drag.ghost = document.createElement('div');
+        drag.ghost.className = 'ghost' + (T().key === 'brick' ? '' : ' part');
+        drag.ghost.innerHTML = drag.body;
+        document.body.appendChild(drag.ghost);
+      }
+    }
+    if (drag.ghost) drag.ghost.style.transform = `translate(${e.clientX}px,${e.clientY}px)`;
+    if (T().key === 'brick') return mark(dropCell(e.clientX, e.clientY));
+    /* 直接在台面上预演落点，松手才算数。 */
+    const pt = point(e.clientX, e.clientY);
+    drag.op = pt.out ? null : { op: 'put', i: drag.i, p: drag.p, x: pt.x + drag.dx, y: pt.y + drag.dy };
+    if (drag.ghost) drag.ghost.hidden = !pt.out;
+    const r = drag.op && T().edit(ctx.draft(), drag.op);
+    paint(r && r.data ? r.data : ctx.draft());
+  }
+  function up(e) {
+    if (tap && e.pointerId === tap.id) { end(); return tapCanvas(e.clientX, e.clientY); }
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    end();
+    if (!d.on) return;
+    if (T().key === 'brick') {
+      const to = dropCell(e.clientX, e.clientY);
+      if (to !== null) send(d.from === null ? { op: 'place', cell: to, brick: d.color } : { op: 'swap', from: d.from, to });
+    } else if (d.op) {
+      if (loose()) sel = d.i;
+      if (send(d.op)) patch();
+    }
+  }
+  const cancel = e => { if ([drag, tap].some(p => p && p.id === e.pointerId)) end(); };
+
+  function listen(app) {
+    app.addEventListener('pointerdown', down);
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    /* 拖拽时不让浏览器当成滚动惯性，否则它会吞掉拖完后的第一次点按。 */
+    app.addEventListener('touchmove', e => { if (drag && e.cancelable) e.preventDefault(); }, { passive: false });
+    addEventListener('pointercancel', cancel);
+    addEventListener('blur', end);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) end(); });
+    addEventListener('keydown', e => { if (e.key === 'Escape') end(); });
+    app.addEventListener('keydown', keydown);
+    /* 拖完紧跟着的 click 不再当点按处理。 */
+    app.addEventListener('click', e => {
+      if (performance.now() - dragEnded < 60) { e.stopImmediatePropagation(); e.preventDefault(); }
+    }, true);
+    app.addEventListener('contextmenu', e => { if (e.target.closest('.swatch, .cell, .canvas')) e.preventDefault(); });
+  }
+  function unmount() { end(); ctx = null; }
+
+  G.editor = { mount, unmount, patch, click, listen };
+})(globalThis);

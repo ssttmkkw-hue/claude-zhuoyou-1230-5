@@ -1,83 +1,198 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-['rng', 'rules', 'scenes'].forEach(f => require('../js/' + f + '.js'));
-const { rules, scenes } = globalThis.JG;
+['rng', 'tools', 'rules', 'scenes', 'stamps'].forEach(f => require('../js/' + f + '.js'));
+const { rules, tools, scenes, stamps } = globalThis.JG;
+const { TOOLS } = tools;
 
-const go = (s, a) => { const r = rules.apply(s, { seq: s.seq, ...a }); assert.ok(r.ok, r.error); return r.state; };
+const base = s => ({ id: s.id, seat: s.seat, seq: s.seq });
+const go = (s, a) => { const r = rules.apply(s, { ...base(s), ...a }); assert.ok(r.ok, r.error); return r.state; };
 const no = (s, a, error) => {
   const before = JSON.stringify(s);
-  const r = rules.apply(s, { seq: s.seq, ...a });
+  const r = rules.apply(s, { ...base(s), ...a });
   assert.equal(r.ok, false); assert.equal(r.error, error);
   assert.equal(r.state, s); assert.equal(JSON.stringify(s), before);
 };
-const fillAll = (s, f = i => i % 6) => { for (let i = 0; i < 9; i++) s = go(s, { type: 'place', cell: i, brick: f(i) }); return s; };
+const ed = (s, edit) => go(s, { type: 'edit', edit });
+const noEd = (s, edit, error) => no(s, { type: 'edit', edit }, error);
+const game = (seed = 7, mode = 'trio') => rules.newGame({ seed, mode, id: 1 });
+
+/* 每套材料一份最小合法作品的编辑步骤。 */
+const STEPS = {
+  brick: Array.from({ length: 9 }, (_, cell) => ({ op: 'place', cell, brick: cell % 6 })),
+  cord: [[10, 70], [30, 40], [70, 40], [90, 70]].map(([x, y]) => ({ op: 'put', i: 0, x, y })),
+  stick: [{ op: 'put', i: 0, x: 50, y: 50 }, { op: 'turn', i: 0, by: 15 }, { op: 'put', i: 4, x: 20, y: 20 }],
+  block: [{ op: 'put', i: 5, x: 50, y: 60 }],
+  stamp: [{ op: 'toggle', i: 0 }, { op: 'toggle', i: 5 }, { op: 'toggle', i: 12 }]
+};
+const make = s => STEPS[TOOLS[rules.toolOf(s.seat, s.round)].key].reduce(ed, s);
+const seal = s => go(make(s), { type: 'seal' });
+/* 用指定坐标猜完一席；picks 按席位给出，自己那格忽略。 */
+const guess = (s, picks) => {
+  picks.forEach((at, of) => { if (of !== s.seat) s = go(s, { type: 'pick', of, at }); });
+  return go(s, { type: 'lock' });
+};
+/* 只换材料不走轮次的单席局面，用来单测每套工具。 */
+const bench = k => { let s = game(1, 'solo'); while (s.round < k) s = go(seal(s), { type: 'next' }); return s; };
 
 test('坐标袋：27 枚，每坐标恰三枚，同种子一致，可出现同轮重复', () => {
   let repeated = 0;
-  const first = new Set();
   for (let seed = 0; seed < 500; seed++) {
     const bag = rules.makeBag(seed);
     assert.equal(bag.tokens.length, 27);
     for (let i = 0; i < 9; i++) assert.equal(bag.tokens.filter(t => t === i).length, 3);
     assert.deepEqual(bag, rules.makeBag(seed));
-    first.add(bag.tokens[0]);
     if (new Set(bag.tokens.slice(0, 3)).size < 3) repeated++;
   }
-  assert.equal(first.size, 9);
   assert.ok(repeated > 0);
 });
 
-test('铺砖、替换、拆砖、互换、清空都能逐步撤销', () => {
-  const s0 = rules.newSession(7);
-  const steps = [{ type: 'place', cell: 0, brick: 2 }, { type: 'place', cell: 0, brick: 3 }, { type: 'swap', from: 0, to: 8 }, { type: 'erase', cell: 8 }, { type: 'undo' }, { type: 'clear' }];
-  let s = s0; const seen = [];
-  for (const a of steps) { seen.push(s.cells); s = go(s, a); }
-  assert.deepEqual(s.cells, Array(9).fill(null));
-  s = go(s, { type: 'undo' }); assert.equal(s.cells[8], 3); assert.equal(s.cells[0], null);
-  s = go(s, { type: 'undo' }); s = go(s, { type: 'undo' }); s = go(s, { type: 'undo' });
-  assert.deepEqual(s.cells, s0.cells);
-  no(s, { type: 'undo' }, 'empty');
+test('材料轮转：每席五轮各用一次，同轮三席互不相同', () => {
+  for (let seat = 0; seat < 3; seat++) assert.equal(new Set([0, 1, 2, 3, 4].map(r => rules.toolOf(seat, r))).size, 5);
+  for (let r = 0; r < 5; r++) assert.equal(new Set([0, 1, 2].map(s => rules.toolOf(s, r))).size, 3);
 });
 
-test('非法动作不改局面', () => {
-  const s = rules.newSession(7);
-  no(s, { type: 'place', cell: 9, brick: 0 }, 'input');
-  no(s, { type: 'place', cell: 0, brick: 6 }, 'input');
-  no(s, { type: 'place', cell: 1.5, brick: 0 }, 'input');
-  no(s, { type: 'erase', cell: 0 }, 'same');
-  no(s, { type: 'nope' }, 'input');
-  no(s, { type: 'next' }, 'phase');
+test('彩砖：缺一格不可封存，铺换拆撤都可逆，越界拒绝', () => {
+  let s = make(bench(0));
+  const full = s.draft;
+  s = ed(s, { op: 'erase', cell: 4 }); no(s, { type: 'seal' }, 'incomplete');
+  s = go(s, { type: 'undo' }); assert.deepEqual(s.draft, full);
+  s = ed(s, { op: 'swap', from: 0, to: 8 }); assert.equal(s.draft[0], full[8]);
+  noEd(s, { op: 'place', cell: 9, brick: 0 }, 'input'); noEd(s, { op: 'place', cell: 0, brick: 6 }, 'input'); noEd(s, { op: 'place', cell: 1.5, brick: 0 }, 'input');
+  noEd(s, { op: 'put', i: 0, x: 1, y: 1 }, 'input'); noEd(s, undefined, 'input');
+  s = ed(s, { op: 'clear' }); noEd(s, { op: 'clear' }, 'same'); no(s, { type: 'seal' }, 'incomplete');
+  no(bench(0), { type: 'undo' }, 'empty');
 });
 
-test('九格缺一不可交，封存后不可改，旧动作只处理一次', () => {
-  let s = fillAll(rules.newSession(9));
-  no(go(s, { type: 'erase', cell: 4 }), { type: 'seal' }, 'incomplete');
-  const seq = s.seq;
-  s = go(s, { type: 'seal' });
-  no(s, { type: 'seal', seq }, 'stale');
-  no(s, { type: 'place', cell: 0, brick: 1 }, 'phase');
-  no(s, { type: 'undo' }, 'phase');
-  assert.equal(s.works.length, 1);
+test('长绳：四点成绳，半条、过短、第五点都不行，可只用一条', () => {
+  const s0 = bench(1); no(s0, { type: 'seal' }, 'incomplete');
+  let s = make(s0);
+  noEd(s, { op: 'put', i: 0, x: 5, y: 5 }, 'full'); noEd(s, { op: 'put', i: 0, p: 4, x: 5, y: 5 }, 'input'); noEd(s, { op: 'put', i: 2, x: 5, y: 5 }, 'input'); noEd(s, { op: 'put', i: 1, x: NaN, y: 5 }, 'input');
+  go(s, { type: 'seal' });
+  const half = ed(s, { op: 'put', i: 1, x: 200, y: -9 });
+  assert.deepEqual(half.draft[1], [[98, 2]]); no(half, { type: 'seal' }, 'incomplete');
+  go(ed(half, { op: 'take', i: 1 }), { type: 'seal' });
+  s = ed(s, { op: 'put', i: 0, p: 2, x: 60, y: 30 }); assert.deepEqual(s.draft[0][2], [60, 30]);
+  let dot = s0; for (let k = 0; k < 4; k++) dot = ed(dot, { op: 'put', i: 0, x: 50, y: 50 + k });
+  no(dot, { type: 'seal' }, 'incomplete');
 });
 
-test('五件走完，目标按袋序且不超过三次，任一步存档都能恢复', () => {
-  let s = rules.newSession(123);
-  const check = () => assert.deepEqual(rules.restore(JSON.stringify(s)), s);
-  for (let k = 0; k < 5; k++) {
-    check(); s = fillAll(s, i => (i + k) % 6); check(); s = go(s, { type: 'seal' }); check(); s = go(s, { type: 'next' });
+test('棍石与积木：整件留在画布内，旋转成圈，空台不可封存', () => {
+  for (const k of [2, 3]) {
+    const s0 = bench(k), kinds = TOOLS[k].kinds;
+    no(s0, { type: 'seal' }, 'incomplete'); noEd(s0, { op: 'turn', i: 0, by: 15 }, 'input'); noEd(s0, { op: 'take', i: 0 }, 'input'); noEd(s0, { op: 'put', i: kinds.length, x: 1, y: 1 }, 'input');
+    kinds.forEach((kind, i) => {
+      for (const [x, y] of [[-50, -50], [150, 150], [50, 50], [0, 100]]) {
+        let s = ed(s0, { op: 'put', i, x, y });
+        if (!kind.turn) { noEd(s, { op: 'turn', i, by: 15 }, 'round'); continue; }
+        noEd(s, { op: 'turn', i, by: 7 }, 'input');
+        for (let n = 0; n < kind.turn / 15; n++) {
+          assert.ok(TOOLS[k].valid(s.draft), kind.name);
+          const sh = tools.partShape(kind, s.draft[i]), pad = (sh.w || 0) / 2;
+          sh.p.forEach(v => assert.ok(v - pad >= -0.1 && v + pad <= 100.1, `${kind.name} 出界 ${v}`));
+          s = ed(s, { op: 'turn', i, by: 15 });
+        }
+        assert.equal(s.draft[i].r, 0);
+      }
+    });
+    go(ed(s0, { op: 'put', i: 1, x: 50, y: 50 }), { type: 'seal' });
   }
-  check();
-  assert.equal(s.phase, 'end');
-  assert.deepEqual(s.works.map(w => w.target), s.bag.slice(0, 5));
-  no(s, { type: 'next' }, 'phase');
+});
+
+test('印章：恰选三枚，不重复，第四枚拒绝', () => {
+  assert.equal(stamps.count, tools.STAMPS.length);
+  let s = bench(4); no(ed(s, { op: 'toggle', i: 1 }), { type: 'seal' }, 'incomplete');
+  s = make(s); noEd(s, { op: 'toggle', i: 1 }, 'full'); noEd(s, { op: 'toggle', i: 18 }, 'input');
+  no(ed(s, { op: 'toggle', i: 5 }), { type: 'seal' }, 'incomplete');
+  go(s, { type: 'seal' });
+  assert.equal(TOOLS[4].valid([1, 1, 2]), false);
+});
+
+test('封存后不可改；越席、过期、别局的动作不处理；没猜完不能交', () => {
+  const s0 = make(game()), s1 = go(s0, { type: 'seal' });
+  no(s1, { type: 'seal', seq: s0.seq, seat: 0 }, 'stale'); no(s1, { type: 'seal', seat: 0 }, 'seat'); no(s1, { type: 'undo' }, 'empty'); no(s1, { type: 'undo', id: 2 }, 'stale');
+  no(s1, { type: 'pick', of: 0, at: 1 }, 'phase');
+  let g = seal(seal(s1)); assert.equal(g.phase, 'guess');
+  no(g, { type: 'edit', edit: { op: 'clear' } }, 'phase'); no(g, { type: 'pick', of: 0, at: 1 }, 'input'); no(g, { type: 'pick', of: 1, at: 9 }, 'input'); no(g, { type: 'pick', of: 3, at: 1 }, 'input');
+  g = go(g, { type: 'pick', of: 1, at: 4 }); no(g, { type: 'lock' }, 'incomplete');
+  g = go(g, { type: 'pick', of: 2, at: 4 }); g = go(g, { type: 'pick', of: 2, at: 5 });
+  g = go(g, { type: 'lock' }); assert.deepEqual(g.rounds[0].guesses[0], [null, 4, 5]); assert.equal(g.seat, 1);
+});
+
+test('固定局面：甲乙造 3，丙造 7，三席各得 2 分，每分都有来源', () => {
+  const r = rules.scoreRound([3, 3, 7], [[null, 3, 0], [1, null, 1], [3, 3, null]]);
+  assert.deepEqual(r.edges.filter(e => e.hit).map(e => [e.by, e.of]), [[0, 1], [2, 0], [2, 1]]);
+  assert.deepEqual(r.guessed, [1, 0, 2]); assert.deepEqual(r.read, [1, 2, 0]); assert.deepEqual(r.total, [2, 2, 2]);
+
+  /* 同一局面从发坐标走到揭晓。找一个前三枚恰为 甲＝乙≠丙 的种子。 */
+  let seed = 0; const first = () => rules.makeBag(seed).tokens;
+  while (!(first()[0] === 3 && first()[1] === 3 && first()[2] === 7)) seed++;
+  let s = seal(seal(seal(game(seed))));
+  s = guess(s, [null, 3, 0]); s = guess(s, [1, null, 1]);
+  assert.equal(rules.resultOf(s, 0), null); assert.deepEqual(rules.totals(s), [0, 0, 0]);
+  s = guess(s, [3, 3, null]);
+  assert.equal(s.phase, 'reveal'); assert.deepEqual(rules.totals(s), [2, 2, 2]);
+});
+
+test('穷举一轮全部命中组合：总分是命中边的两倍，每席不超过 4', () => {
+  const pairs = [[0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1]];
+  for (const targets of [[3, 3, 7], [1, 1, 1], [0, 4, 8]]) for (let m = 0; m < 64; m++) {
+    const g = [0, 1, 2].map(() => [null, null, null]);
+    pairs.forEach(([by, of], k) => { g[by][of] = m >> k & 1 ? targets[of] : (targets[of] + 1) % 9; });
+    const r = rules.scoreRound(targets, g), hits = pairs.filter((_, k) => m >> k & 1);
+    assert.equal(r.total.reduce((a, b) => a + b), hits.length * 2);
+    r.total.forEach((v, i) => { assert.ok(v <= 4); assert.equal(v, hits.filter(e => e.includes(i)).length); });
+  }
+  assert.deepEqual(rules.ranking([5, 9, 9]).map(x => [x.seat, x.rank]), [[1, 1], [2, 1], [0, 3]]);
+});
+
+test('三人局五轮走完：全猜中得 20 分封顶，每一步存档都能恢复', () => {
+  let s = game(123);
+  const check = () => assert.deepEqual(rules.restore(JSON.stringify(s)), s);
+  for (let r = 0; r < 5; r++) {
+    for (let k = 0; k < 3; k++) { check(); s = make(s); check(); s = go(s, { type: 'seal' }); }
+    const t = rules.targetsOf(s, r); assert.deepEqual(t, s.bag.slice(r * 3, r * 3 + 3));
+    for (let k = 0; k < 3; k++) { check(); s = go(s, { type: 'pick', of: (k + 1) % 3, at: t[(k + 1) % 3] }); check(); s = guess(go(s, { type: 'pick', of: (k + 1) % 3, at: (t[(k + 1) % 3] + 1) % 9 }), t); }
+    check(); assert.deepEqual(rules.totals(s), Array(3).fill(4 * (r + 1))); s = go(s, { type: 'next' });
+  }
+  check(); assert.equal(s.phase, 'end'); assert.deepEqual(rules.totals(s), [20, 20, 20]); no(s, { type: 'next' }, 'phase');
+});
+
+test('席位副本不含别人的目标、作品和暗选', () => {
+  let s = seal(game(5));
+  const alter = p => { const c = JSON.parse(JSON.stringify(s)); p(c); return c; };
+  const same = (seat, p) => assert.deepEqual(rules.view(alter(p), seat), rules.view(s, seat));
+  same(1, c => { c.bag[0] = (c.bag[0] + 1) % 9; c.bag[2] = (c.bag[2] + 1) % 9; c.rounds[0].works[0][0] = 5; });
+  same(0, c => { c.draft = [[[9, 9]], []]; c.history = [1]; });
+  s = guess(seal(seal(s)), [null, 1, 2]);
+  same(1, c => { c.bag[0] = 8 - c.bag[0]; c.bag[2] = 8 - c.bag[2]; c.rounds[0].guesses[0] = [null, 7, 7]; });
+  same(2, c => { c.picks = [6, null, 6]; });
 });
 
 test('损坏或被改动的存档不采用', () => {
-  const s = fillAll(rules.newSession(5));
-  const bad = p => assert.equal(rules.restore(JSON.stringify({ ...s, ...p })), null);
-  for (const raw of ['', '{', 'null', '[]', '{}']) assert.equal(rules.restore(raw), null);
-  bad({ v: 99 }); bad({ seed: 6 }); bad({ cells: [1] }); bad({ phase: 'x' }); bad({ drawn: 2 }); bad({ rng: 1 }); bad({ history: [null] });
+  const s = guess(seal(seal(seal(game(5)))), [null, 1, 2]);
+  assert.ok(rules.restore(JSON.stringify(s)));
+  const bad = (p, from = s) => assert.equal(rules.restore(JSON.stringify({ ...from, ...p })), null);
+  for (const raw of ['', '{', 'null', '[]', '{}', '{"v":1}']) assert.equal(rules.restore(raw), null);
+  bad({ v: 99 }); bad({ mode: 'x' }); bad({ mode: 'toString' }); bad({ seed: 6 }); bad({ phase: 'x' }); bad({ round: 1 }); bad({ seat: 2 }); bad({ seat: 3 }); bad({ rng: 1 });
+  bad({ picks: [1, 1, 1] }); bad({ draft: [] }); bad({ rounds: [] }); bad({ phase: 'reveal', seat: 0 });
+  bad({ rounds: [{ ...s.rounds[0], guesses: [[null, 1, null]] }] }); bad({ rounds: [{ ...s.rounds[0], works: [[], [], []] }] });
+  bad({ draft: [1] }, game()); bad({ history: [null] }, game());
+});
+
+test('每幅场景都有一组三枚印章，与它的交并比高过其余八幅', () => {
+  const sets = scenes.groups[0].map(s => s.things.split(' '));
+  sets.flat().forEach(t => assert.ok(tools.STAMPS.includes(t), t));
+  const iou = (a, b) => { const k = a.filter(x => b.includes(x)).length; return k / (a.length + b.length - k); };
+  const n = tools.STAMPS.length;
+  sets.forEach((own, i) => {
+    let best = -1;
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) for (let c = b + 1; c < n; c++) {
+      const pick = [a, b, c].map(x => tools.STAMPS[x]);
+      best = Math.max(best, iou(pick, own) - Math.max(...sets.map((o, k) => (k === i ? 0 : iou(pick, o)))));
+    }
+    assert.ok(best > 0.1, scenes.groups[0][i].name + ' 印章无法区分');
+  });
 });
 
 /* 内容预检：以点采样求各区平均色，再取最接近的砖。 */

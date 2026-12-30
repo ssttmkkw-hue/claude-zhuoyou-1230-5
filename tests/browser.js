@@ -59,7 +59,7 @@ async function main() {
       await touch(cancel ? 'touchCancel' : 'touchEnd'); await sleep(90);
     };
     const saved = () => js(`JSON.parse(localStorage.getItem('jiuge-zaojing:session'))`);
-    const cells = async () => (await saved()).cells.map(c => c === null ? '.' : c).join('');
+    const cells = async () => (await saved()).draft.map(c => c === null ? '.' : c).join('');
     const load = async () => { await send('Page.navigate', { url }); await sleep(350); };
     const key = async (k, code) => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: code, text: k === 'Enter' ? '\r' : undefined }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: code }); await sleep(30); };
     let shotSize = '';
@@ -78,76 +78,143 @@ async function main() {
     await send('Emulation.setTouchEmulationEnabled', { enabled: true });
     const done = m => console.log('  ✔ ' + m);
 
+    const IDEAL = ['222515000', '222333300', '111133141', '000050131', '111111222', '333313343', '114111500', '444111313', '444434252'];
+    const text = sel => js(`document.querySelector(${JSON.stringify(sel)}).textContent`);
+    const draft = async () => (await saved()).draft;
+    const near = (a, b) => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) <= 2, `落点 ${a} 应在 ${b} 附近`);
+    /* 台面上 0–100 的坐标换成屏幕坐标。 */
+    const spot = async (x, y) => { const r = await js(`(()=>{const r=document.querySelector('.canvas svg').getBoundingClientRect();return[r.x,r.y,r.width]})()`); return [r[0] + r[2] * x / 100, r[1] + r[2] * y / 100]; };
+    const tapAt = async (x, y) => { const p = await spot(x, y); await touch('touchStart', p); await touch('touchEnd'); await sleep(40); };
+    const pull = async (from, to, cancel) => { const f = typeof from === 'string' ? await at(from) : await spot(...from), g = await spot(...to);
+      await touch('touchStart', f); for (const k of [.3, .7, 1]) await touch('touchMove', [f[0] + (g[0] - f[0]) * k, f[1] + (g[1] - f[1]) * k]); await touch(cancel ? 'touchCancel' : 'touchEnd'); await sleep(90); };
+    const twice = async sel => { const p = await at(sel); for (let k = 0; k < 3; k++) { await touch('touchStart', p); await touch('touchEnd'); } await sleep(450); };
+    /* 用界面搭一件合法作品。 */
+    const build = async (tool, target) => {
+      if (tool === 0) for (let i = 0; i < 9; i++) { const c = IDEAL[target][i]; if (await js(`document.querySelector('[data-tray="${c}"]').getAttribute('aria-pressed')!=='true'`)) await tap(`[data-tray="${c}"]`); await tap(`[data-cell="${i}"]`); }
+      if (tool === 1) for (const p of [[12, 74], [24, 44], [76, 44], [88, 74]]) await tapAt(...p);
+      if (tool === 2) { await tap('[data-tray="0"]'); await tapAt(50, 60); await tap('[data-tray="4"]'); await tapAt(20, 20); }
+      if (tool === 3) { await tap('[data-tray="5"]'); await tapAt(50, 60); await pull('[data-tray="0"]', [50, 30]); }
+      if (tool === 4) for (const i of [0, 5, 12]) await tap(`[data-stamp="${i}"]`);
+    };
+    const seal = async () => { await tap('.seal'); await twice('[data-yes]'); };
+
     for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
       shotSize = `${w}x${h}`; console.log(shotSize);
       await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
       await load(); await js('localStorage.clear()'); await load();
       await layout('首页'); await shot('home');
-      await sleep(400); await tap('[data-act=start]'); await sleep(450);
-      await layout('编辑台', true); done('编辑台一屏放下，热区达标且不重叠');
+      await sleep(400); await tap('[data-act=help]'); await layout('规则'); await tap('[data-yes]');
+      await tap('[data-act=solo]'); await sleep(450);
+      await layout('彩砖台', true);
 
       await tap('[data-cell="0"]'); assert.equal(await cells(), '.........');
-      assert.match(await js(`document.getElementById('toast').textContent`), /先在下面选/);
-      await tap('[data-tool="2"]'); await tap('[data-cell="0"]'); await tap('[data-cell="1"]'); assert.equal(await cells(), '22.......');
-      await tap('[data-tool="2"]'); await tap('[data-cell="2"]'); assert.equal(await cells(), '22.......'); done('点选落位；再点一次取消选砖');
-      await drag('[data-tool="5"]', '[data-cell="4"]'); assert.equal(await cells(), '22..5....');
-      await drag('[data-cell="4"]', '[data-cell="0"]'); assert.equal(await cells(), '52..2....'); done('拖砖落位、格间互换');
+      assert.match(await text('#toast'), /先在下面选/);
+      await tap('[data-tray="2"]'); await tap('[data-cell="0"]'); await tap('[data-cell="1"]'); assert.equal(await cells(), '22.......');
+      await tap('[data-tray="2"]'); await tap('[data-cell="2"]'); assert.equal(await cells(), '22.......');
+      await drag('[data-tray="5"]', '[data-cell="4"]'); assert.equal(await cells(), '22..5....');
+      await drag('[data-cell="4"]', '[data-cell="0"]'); assert.equal(await cells(), '52..2....');
       const s1 = (await saved()).seq;
-      await drag('[data-tool="3"]', [4, 4]); await drag('[data-tool="3"]', '[data-cell="8"]', true); await drag('[data-cell="0"]', [4, 4]);
-      assert.equal((await saved()).seq, s1); assert.equal(await js(`document.querySelectorAll('.ghost,.over').length`), 0); done('拖到格外松手、系统打断都不改局面');
-      const a = await at('[data-tool="3"]'), b = await at('[data-cell="6"]'), c = await at('[data-cell="8"]');
+      await drag('[data-tray="3"]', [4, 4]); await drag('[data-tray="3"]', '[data-cell="8"]', true); await drag('[data-cell="0"]', [4, 4]);
+      assert.equal((await saved()).seq, s1); assert.equal(await js(`document.querySelectorAll('.ghost,.over').length`), 0);
+      const a = await at('[data-tray="3"]'), b = await at('[data-cell="6"]'), c = await at('[data-cell="8"]');
       await touch('touchStart', a); await touch('touchMove', b); await touch('touchStart', b, [...c, 1]); await touch('touchEnd', b); await touch('touchEnd'); await sleep(90);
-      assert.equal(await cells(), '52..2.3..'); done('拖拽中第二根手指不误放');
-      await tap('[data-tool=erase]'); await tap('[data-cell="6"]'); assert.equal(await cells(), '52..2....');
-      await tap('[data-act=clear]'); assert.equal(await cells(), '.........');
-      await tap('[data-act=undo]'); assert.equal(await cells(), '52..2....'); done('拆砖、清空、撤销');
+      assert.equal(await cells(), '52..2.3..');
+      await tap('[data-ed=erase]'); await tap('[data-cell="6"]'); assert.equal(await cells(), '52..2....');
+      await tap('[data-ed=clear]'); assert.equal(await cells(), '.........');
+      await tap('[data-ed=undo]'); assert.equal(await cells(), '52..2....'); done('彩砖：点选、拖放、互换、拆、清空、撤销，拖出和第二指不误放');
+      await tap('.seal'); assert.equal(await js(`!!document.querySelector('#ask[open]')`), false);
 
-      await tap('.seal'); assert.equal(await js(`!!document.querySelector('#ask[open]')`), false); done('未满九格不能完成');
-      await tap('.target'); await layout('放大'); await shot('zoom');
-      await tap('[data-wall=all]'); await layout('图墙'); await shot('wall');
-      await tap('.card:nth-child(9)'); assert.ok(await js(`document.querySelector('#wall h2').textContent.includes('沙丘驼影')`));
-      await tap('[data-wall=close]'); done('图墙展开、放大、收起');
-
+      await tap('.target'); await layout('放大'); await tap('[data-wall=all]'); await layout('图墙'); await shot('wall');
+      await tap('.card:nth-child(9)'); assert.ok((await text('#wall h2')).includes('沙丘驼影')); await tap('[data-wall=close]');
       const before = await saved(); await load(); await sleep(400); await tap('[data-act=resume]'); await sleep(450);
-      assert.deepEqual(await saved(), before); assert.equal(await js(`document.querySelectorAll('.cell .brick').length`), 3); done('刷新后续上，撤销记录还在');
+      assert.deepEqual(await saved(), before); assert.equal(await js(`document.querySelectorAll('.cell .brick').length`), 3); done('图墙放大收起，刷新后续上');
 
-      for (let k = 0; k < 5; k++) {
-        const ideal = ['222515000', '222333300', '111133141', '000050131', '111111222', '333313343', '114111500', '444111313', '444434252'][(await saved()).bag[k]];
-        for (let i = 0; i < 9; i++) {
-          if (!(await js(`document.querySelector('[data-tool="${ideal[i]}"]').getAttribute('aria-pressed')==='true'`))) await tap(`[data-tool="${ideal[i]}"]`);
-          await tap(`[data-cell="${i}"]`);
+      await build(0, (await saved()).bag[0]); await shot('brick'); await tap('.seal'); await layout('确认'); await tap('[data-no]'); await seal();
+      assert.equal((await saved()).phase, 'reveal'); await layout('对照', true); await shot('compare'); await twice('[data-act=next]');
+      assert.deepEqual([(await saved()).round, (await saved()).phase], [1, 'build']); done('取消封存、连点只算一次');
+
+      await layout('长绳台', true); assert.equal(await js(`document.querySelector('[data-ed=take]').disabled`), true);
+      await build(1); let d = await draft(); [[12, 74], [24, 44], [76, 44], [88, 74]].forEach((p, i) => near(d[0][i], p));
+      await tapAt(50, 90); assert.deepEqual(await draft(), d); assert.match(await text('#toast'), /四个点/);
+      await pull([24, 44], [30, 20]); near((await draft())[0][1], [30, 20]); await tapAt(76, 44); await tapAt(70, 20); near((await draft())[0][2], [70, 20]);
+      d = await draft(); await pull([30, 20], [30, 60], true); assert.deepEqual(await draft(), d);
+      await tap('[data-tray="1"]'); await pull([20, 90], [30, 86]); near((await draft())[1][0], [30, 86]); assert.match(await text('.seal'), /绳二还差 3 个点/);
+      await tapAt(45, 80); await tapAt(60, 90); await tapAt(80, 84); await shot('cord'); await seal(); await twice('[data-act=next]'); done('长绳：续点、拖点、点选移点，满四点拒绝，半条不能封存');
+
+      await layout('棍石台', true); await tapAt(50, 50); assert.match(await text('#toast'), /先在下面选/);
+      await tap('[data-tray="0"]'); await tapAt(50, 60); await tap('[data-ed=right]'); await tap('[data-ed=right]'); d = await draft(); near([d[0].x, d[0].y], [50, 60]); assert.equal(d[0].r, 30);
+      await pull('[data-tray="4"]', [50, 60]); d = await draft(); near([d[4].x, d[4].y], [50, 60]); await pull('[data-tray="4"]', [120, 60]); await pull('[data-tray="4"]', [40, 160], true); assert.deepEqual(await draft(), d);
+      await tapAt(40, 54); assert.equal(await js(`document.querySelector('[data-ed=left]').disabled`), false); await pull([40, 54], [40, 34]); d = await draft(); near([d[0].x, d[0].y], [50, 40]); assert.ok(d[4]);
+      for (let k = 0; k < 3; k++) await pull('[data-tray="4"]', [20 + k * 20, 85]); assert.match(await text('[data-tray="4"]'), /剩 0/); await tap('[data-tray="4"]'); assert.match(await text('#toast'), /用完/);
+      await shot('stick'); await tapAt(20, 85); await tap('[data-ed=take]'); assert.match(await text('[data-tray="4"]'), /剩 1/); await seal(); await twice('[data-act=next]'); done('棍石：点放、拖放、选中、旋转、收回，拖出台外不落子');
+
+      await layout('积木台', true); await build(3); await tap('[data-tray="3"]'); await tapAt(75, 25); await tap('[data-tray="4"]'); await tapAt(20, 85);
+      assert.equal(await js(`document.querySelector('[data-ed=left]').disabled`), true); assert.equal((await draft()).filter(Boolean).length, 4); await shot('block'); await seal(); await twice('[data-act=next]'); done('积木：六件可选，圆饼不可转');
+
+      await layout('印章台', true); await build(4); await tap('[data-stamp="1"]'); assert.match(await text('#toast'), /选满三枚/); assert.deepEqual(await draft(), [0, 5, 12]); await shot('stamp'); await seal(); await twice('[data-act=next]');
+      assert.equal((await saved()).phase, 'end'); await layout('作品回看'); await shot('works'); done('印章：恰选三枚；五套材料各造一件');
+
+      /* 三人局：固定轮换猜测，逐轮核对界面分数。 */
+      await tap('[data-act=home]'); await sleep(450); await tap('[data-act=trio]'); await sleep(450);
+      const leak = () => js(`document.querySelectorAll('.scene,.work,.board,.target').length`);
+      let sum = [0, 0, 0];
+      for (let r = 0; r < 5; r++) {
+        const bag = (await saved()).bag.slice(r * 3, r * 3 + 3);
+        for (let k = 0; k < 3; k++) {
+          assert.equal(await leak(), 0); assert.match(await text('h1'), new RegExp('请交给' + '甲乙丙'[k])); if (!r && !k) { await layout('遮屏', true); await shot('cover'); }
+          await tap('[data-act=uncover]'); await sleep(450); await build((k + r) % 5, bag[k]);
+          if (!r && k === 1) { const s = await saved(); await load(); await sleep(400); await tap('[data-act=resume]'); await sleep(450); assert.equal(await leak(), 0); assert.deepEqual(await saved(), s); await tap('[data-act=uncover]'); await sleep(450);
+            await tap('.target'); await js(`Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));delete document.hidden`); assert.equal(await leak(), 0); await tap('[data-act=uncover]'); await sleep(450); }
+          await seal();
         }
-        assert.equal(await cells(), ideal);
-        if (!k) await shot('build');
-        await tap('.seal'); await layout('确认');
-        if (!k) { await shot('ask'); await tap('[data-no]'); assert.equal((await saved()).phase, 'build'); await tap('.seal'); }
-        const y = await at('[data-yes]');
-        await touch('touchStart', y); await touch('touchEnd'); await touch('touchStart', y); await touch('touchEnd'); await sleep(450);
-        assert.equal((await saved()).phase, 'compare'); assert.equal((await saved()).works.length, k + 1);
-        if (!k) { await layout('对照', true); await shot('compare'); }
-        const n = await at('[data-act=next]');
-        for (let z = 0; z < 3; z++) { await touch('touchStart', n); await touch('touchEnd'); } await sleep(450);
-        assert.equal((await saved()).phase, k < 4 ? 'build' : 'end');
+        const total = [0, 0, 0];
+        for (let k = 0; k < 3; k++) {
+          assert.equal((await saved()).phase, 'guess'); assert.equal(await leak(), 0);
+          await tap('[data-act=uncover]'); await sleep(450); assert.equal(await js(`document.querySelectorAll('#ask *,#wall *').length`), 0);
+          if (!r && !k) { await layout('猜图', true); await tap('[data-act=confirm]'); assert.equal((await saved()).seat, 0); }
+          const others = [0, 1, 2].filter(x => x !== k);
+          for (const [z, o] of others.entries()) {
+            const hit = (r + k + z) % 3 !== 0, g = hit ? bag[o] : (bag[o] + 1) % 9; if (hit) { total[k]++; total[o]++; }
+            if (!r && !z) await tap(`[data-at="${(g + 2) % 9}"]`);
+            await tap(`[data-at="${g}"]`); if (!r && !k) await shot('guess' + z);
+            await tap('[data-act=confirm]'); await sleep(450);
+          }
+          await layout('交猜测'); if (!r && !k) await shot('lock'); await twice('[data-yes]');
+        }
+        assert.equal((await saved()).phase, 'reveal'); sum = sum.map((v, i) => v + total[i]);
+        assert.deepEqual(await js(`[...document.querySelectorAll('.score tbody tr')].map(t=>[t.children[3].textContent,t.children[4].textContent])`), total.map((v, i) => ['+' + v, String(sum[i])]));
+        assert.equal(await js(`document.querySelectorAll('.edges .hit').length`), total.reduce((x, y) => x + y) / 2);
+        if (!r) { await layout('揭晓'); await shot('reveal'); }
+        if (r === 4) { const s = await saved(); await load(); await sleep(400); await tap('[data-act=resume]'); await sleep(450); assert.deepEqual(await saved(), s); assert.equal(await text('.score tbody tr td:last-child'), String(sum[0])); }
+        await twice('[data-act=next]');
       }
-      await layout('作品回看'); await shot('end'); done('取消封存、连点只算一次、五件走到回看');
+      await layout('总榜'); await shot('rank');
+      assert.deepEqual(await js(`[...document.querySelectorAll('.rank li')].map(l=>l.querySelector('strong').textContent+parseInt(l.querySelector('b').textContent)).sort()`), sum.map((v, i) => '甲乙丙'[i] + v).sort());
+      await tap('summary'); await layout('总榜展开'); done('三人局五轮：传机遮屏不泄密，刷新与切后台重新遮屏，逐轮分数与命中数相符');
+
       const old = await saved();
       await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
       await tap('[data-act=again]'); await sleep(450); let now = await saved();
-      assert.deepEqual([now.seed, now.bag, now.works.length], [old.seed, old.bag, 0]);
-      await tap('[data-act=home]'); await sleep(450); await tap('[data-act=restart]'); await layout('重开确认');
-      await tap('[data-no]'); assert.equal((await saved()).seed, old.seed);
-      await tap('[data-act=restart]'); await tap('[data-yes]'); await sleep(450); assert.notEqual((await saved()).seed, old.seed);
-      await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); done('断网后同坐标重造、换题重开');
+      assert.deepEqual([now.seed, now.mode, now.round], [old.seed, 'trio', 0]); assert.ok(now.id > old.id);
+      await tap('[data-act=home]'); await sleep(450); await layout('有进度的首页'); await tap('[data-act=trio]'); await layout('重开确认');
+      await tap('[data-no]'); assert.equal((await saved()).id, now.id);
+      await tap('[data-act=solo]'); await tap('[data-yes]'); await sleep(450); assert.equal((await saved()).mode, 'solo');
+      await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); done('断网后重玩、换模式重开');
     }
 
     console.log('其他');
-    await js(`document.querySelector('[data-tool="1"]').focus()`); await key('Enter', 13);
+    await js(`document.querySelector('[data-tray="1"]').focus()`); await key('Enter', 13);
     await js(`document.querySelector('[data-cell="0"]').focus()`); await key('ArrowRight', 39); await key('ArrowDown', 40); await key('Enter', 13);
-    assert.equal(await cells(), '....1....'); assert.equal(await js(`document.activeElement.dataset.cell`), '4'); done('纯键盘可选砖、移动、落位，焦点不丢');
-    await js(`localStorage.setItem('jiuge-zaojing:session','{坏')`); await load(); assert.ok(await js(`!!document.querySelector('[data-act=start]')`)); done('坏存档回到新开局');
+    assert.equal(await cells(), '....1....'); assert.equal(await js(`document.activeElement.dataset.cell`), '4');
+    await build(0, 0); await seal(); await twice('[data-act=next]');
+    await js(`document.querySelector('.canvas').focus()`); for (let i = 0; i < 4; i++) await key('Enter', 13); await key('ArrowUp', 38);
+    assert.deepEqual((await draft())[0], [[20, 50], [40, 50], [60, 50], [80, 46]]); await tap('[data-ed=undo]'); await tap('[data-ed=undo]'); await tapAt(80, 20); near((await draft())[0][3], [80, 20]); await seal(); await twice('[data-act=next]');
+    await js(`document.querySelector('[data-tray="0"]').focus()`); await key('Enter', 13); await js(`document.querySelector('.canvas').focus()`); await key('Enter', 13); await key('ArrowLeft', 37);
+    assert.deepEqual((await draft())[0], { x: 46, y: 50, r: 0 }); done('纯键盘可操作彩砖、长绳、棍石');
+    await js(`localStorage.setItem('jiuge-zaojing:session','{坏')`); await load(); assert.ok(await js(`!document.querySelector('[data-act=resume]')`)); done('坏存档回到新开局');
     const script = await send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window,'localStorage',{get(){throw new Error('no')}})` });
     await load(); assert.match(await js(`document.getElementById('toast').textContent`), /无法续玩/);
-    await sleep(400); await tap('[data-act=start]'); await sleep(450); await tap('[data-tool="2"]'); await tap('[data-cell="0"]');
+    await sleep(400); await tap('[data-act=solo]'); await sleep(450); await tap('[data-tray="2"]'); await tap('[data-cell="0"]');
     assert.equal(await js(`document.querySelectorAll('.cell .brick').length`), 1); done('存储不可用时有提示，仍能玩');
     await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script.identifier });
     assert.deepEqual(problems, []); assert.deepEqual(external, []); assert.deepEqual(requests.filter(r => !r[1]), []); done('控制台无错，无外部请求，无 404');
