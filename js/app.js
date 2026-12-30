@@ -1,17 +1,20 @@
 /* 流程层：首页、传机、造景、猜图、揭晓、总榜。局面只经 rules.apply 改动，私密画面只读 rules.view。 */
 (function () {
   'use strict';
-  const { rules, tools, scenes, store, pieces, editor } = globalThis.JG;
+  const { rules, tools, scenes, store, pieces, editor, ai } = globalThis.JG;
   const { ROUNDS, SEATS, coord } = rules;
   const { TOOLS } = tools;
   const wall = scenes.groups[0];
   const app = document.getElementById('app');
   const toastEl = document.getElementById('toast');
+  const BOT_PAUSE = 500;     // 先让“电脑在动手”画出来，再开始计算
   const PHASE_GUARD = 400;   // 换画面后短暂不收点击，防止连点穿透到新按钮
 
   let game = store.load();
   let screen = 'home';       // home | play
-  let covered = true;        // 三人局私密画面前的遮屏
+  let covered = true;        // 多人同机时私密画面前的遮屏
+  let level = game ? game.level : 0;
+  let botTimer;
   let of = null;             // 正在猜哪一席的作品
   let guardUntil = 0;
   let warned = false;
@@ -26,8 +29,11 @@
   }
   const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
   const title = i => `<span class="coord">${coord(i)}</span>${wall[i].name}`;
-  const trio = () => game.mode === 'trio';
-  const isPrivate = () => screen === 'play' && !!game && trio() && (game.phase === 'build' || game.phase === 'guess');
+  const scored = () => game.mode !== 'solo';
+  const passing = () => game.mode === 'duo' || game.mode === 'trio';   // 需要传机
+  const name = i => (game.mode === 'versus' && i === 0 ? '你' : SEATS[i]);
+  const eyeOf = seat => ai.eyeOf(seat, game.level);
+  const isPrivate = () => screen === 'play' && !!game && passing() && !rules.botTurn(game) && (game.phase === 'build' || game.phase === 'guess');
   const mine = () => rules.view(game, game.seat);
   const work = w => pieces.html(w.tool, w.data);
 
@@ -47,11 +53,27 @@
     if (h) h.focus({ preventScroll: true });
   }
   function start(seed, mode) {
-    game = rules.newGame({ seed, mode, id: Math.max(Date.now(), game ? game.id + 1 : 0) });
+    game = rules.newGame({ seed, mode, level, id: Math.max(Date.now(), game ? game.id + 1 : 0) });
     persist();
     enter();
   }
-  function enter() { covered = true; of = null; show('play'); }
+  function enter() {
+    covered = true; of = null; show('play');
+    clearTimeout(botTimer);
+    if (rules.botTurn(game)) botTimer = setTimeout(runBots, BOT_PAUSE, game.id);
+  }
+  /* 让电脑一直走到轮到真人或揭晓。电脑只拿到自己的席位副本和公开图墙。 */
+  function runBots(id) {
+    if (screen !== 'play' || game.id !== id) return;
+    while (rules.botTurn(game)) {
+      const move = ai.move(rules.view(game, game.seat), wall, rules.lotOf(game, game.round, game.seat));
+      const r = rules.apply(game, Object.assign({ id: game.id, seat: game.seat, seq: game.seq }, move));
+      if (!r.ok) throw new Error('电脑的动作被裁判拒绝：' + r.error);
+      game = r.state;
+    }
+    persist();
+    enter();
+  }
   /* 发起动作时记下的 seq 一起交给裁判，连点和旧按钮只会生效一次。 */
   function act(action, seq) {
     const was = game;
@@ -76,6 +98,8 @@
   }
   const askEl = makeDialog('ask', '请确认');
   const wallEl = makeDialog('wall', '图墙');
+  const whyEl = makeDialog('why', '电脑的比对过程');
+  whyEl.addEventListener('click', e => { if (e.target.closest('[data-close]')) whyEl.close(); });
 
   function ask({ head, body = '', yes, no, onYes }) {
     askEl.innerHTML = `<h2>${head}</h2>${body}<div class="row${no ? '' : ' one'}">${no ? `<button class="btn" data-no autofocus>${no}</button>` : ''}<button class="btn main" data-yes>${yes}</button></div>`;
@@ -88,7 +112,7 @@
     if (!wallEl.open) wallEl.showModal();
   }
   function drawWall(zoom) {
-    const goal = screen === 'play' && game.phase === 'build' && !(trio() && covered) ? mine().target : -1;
+    const goal = screen === 'play' && game.phase === 'build' && !rules.botTurn(game) && !(passing() && covered) ? mine().target : -1;
     const head = h => `<header class="bar"><h2>${h}</h2><button class="btn" data-wall="close">收起</button></header>`;
     if (zoom === null) {
       wallEl.innerHTML = head('图墙') + `<div class="wallgrid">${wall.map((s, i) =>
@@ -118,6 +142,7 @@
     editor.unmount();
     if (screen === 'home' || !game) { app.className = 'home'; app.innerHTML = homeHTML(); return; }
     if (isPrivate() && covered) { app.className = 'cover'; app.innerHTML = coverHTML(); return; }
+    if (rules.botTurn(game)) { app.className = 'cover'; app.innerHTML = botHTML(); return; }
     app.className = game.phase;
     if (game.phase === 'build') {
       app.innerHTML = buildHTML();
@@ -131,15 +156,15 @@
         changed: patchSeal
       });
     } else if (game.phase === 'guess') { app.innerHTML = guessHTML(); patchGuess(); }
-    else if (game.phase === 'reveal') app.innerHTML = trio() ? revealHTML() : compareHTML();
-    else app.innerHTML = trio() ? rankHTML() : endHTML();
+    else if (game.phase === 'reveal') app.innerHTML = scored() ? revealHTML() : compareHTML();
+    else app.innerHTML = scored() ? rankHTML() : endHTML();
   }
   const top = h => `<header class="bar"><button class="btn" data-act="home">首页</button><h1 tabindex="-1">${h}</h1><button class="btn" data-act="wall">图墙</button></header>`;
 
   function progress() {
-    const round = `第 ${game.round + 1} ${trio() ? '轮' : '件'}`;
-    if (!trio()) return round;
-    return round + { build: `，轮到${SEATS[game.seat]}造景`, guess: `，轮到${SEATS[game.seat]}猜图`, reveal: '，已揭晓' }[game.phase];
+    const round = `第 ${game.round + 1} ${scored() ? '轮' : '件'}`;
+    if (!scored()) return round;
+    return round + { build: `，轮到${name(game.seat)}造景`, guess: `，轮到${name(game.seat)}猜图`, reveal: '，已揭晓' }[game.phase];
   }
   function homeHTML() {
     const going = game && game.phase !== 'end';
@@ -149,12 +174,20 @@
       <div class="pair hero"><figure>${scenes.svg(wall[0])}<figcaption>原景</figcaption></figure><figure><div class="work free">${globalThis.JG.shape.draw([arch, sun], 'plain')}</div><figcaption>两条绳</figcaption></figure></div>
       <div class="stack">
         ${going ? `<button class="btn main" data-act="resume">继续，${progress()}</button>` : ''}
-        <button class="btn${going ? '' : ' main'}" data-act="trio">三人同机开局</button>
-        <button class="btn" data-act="solo">单人练五套材料</button>
-        <div class="row"><button class="btn" data-act="wall">看图墙</button><button class="btn" data-act="help">规则</button></div>
+        <button class="btn${going ? '' : ' main'}" data-act="versus">一个人，对两台电脑</button>
+        <div class="row"><button class="btn" data-act="duo">两人加电脑</button><button class="btn" data-act="trio">三人同机</button></div>
+        <div class="row three"><button class="btn" data-act="solo">练材料</button><button class="btn" data-act="wall">图墙</button><button class="btn" data-act="help">规则</button></div>
+        <div class="level" role="group" aria-label="电脑眼力"><span>电脑眼力</span>${ai.LEVELS.map((n, i) => `<button class="btn" data-level="${i}" aria-pressed="${i === level}">${n}</button>`).join('')}</div>
         ${game && !going ? '<button class="btn" data-act="resume">回看上一局</button>' : ''}
       </div>
-      <p class="note">三人局轮流用一部手机。电脑对手还没做好，一个人时先玩练习。</p>`;
+      <p class="note levelnote">${levelNote()}</p>`;
+  }
+  const levelNote = () => (level ? '乙主要看画的上边，丙主要看下边，中间也会扫一眼，很少认错。' : '乙只看画的上边三格，丙只看下边三格。造景时两头都照顾到，才容易被认出来。') + '下一局生效。';
+
+  function botHTML() {
+    const names = SEATS.filter((_, i) => rules.isBot(game, i)).join('、');
+    return `<header class="bar"><button class="btn" data-act="home">首页</button><span class="note">第 ${game.round + 1} / ${ROUNDS} 轮</span></header>
+      <div class="mid"><h1 tabindex="-1">${names}在${game.phase === 'build' ? '造景' : '猜图'}</h1><p class="note">电脑只看得到自己的坐标和公开的图墙。</p></div>`;
   }
 
   function coverHTML() {
@@ -169,7 +202,7 @@
 
   function buildHTML() {
     const v = mine(), t = v.target;
-    return `${top(trio() ? `${SEATS[v.seat]}，第 ${v.round + 1} 轮` : `第 ${v.round + 1} / ${ROUNDS} 件`)}
+    return `${top(scored() ? `${name(v.seat)}，第 ${v.round + 1} 轮` : `第 ${v.round + 1} / ${ROUNDS} 件`)}
       <button class="target" data-act="zoom" aria-label="你的目标 ${coord(t)} ${wall[t].name}，放大查看">${scenes.svg(wall[t])}<span><small>你抽到的坐标，点开放大</small><strong>${title(t)}</strong><small><b>${TOOLS[v.tool].name}</b>　${TOOLS[v.tool].tip}</small></span></button>
       <div class="editor"></div>
       <button class="btn main seal" data-act="seal"></button>`;
@@ -185,7 +218,7 @@
   function guessHTML() {
     const v = mine(), others = v.works.filter(w => w.seat !== v.seat);
     if (of === null) of = (others.find(w => v.picks[w.seat] === null) || others[0]).seat;
-    return `${top(`${SEATS[v.seat]}来猜`)}
+    return `${top(`${name(v.seat)}来猜`)}
       <div class="row tabs" role="group" aria-label="要猜的作品">${others.map((w, k) => `<button class="btn" data-of="${w.seat}">作品${'一二'[k]}　<span></span></button>`).join('')}</div>
       <div class="pair match"><figure id="piece"></figure><figure id="chosen"></figure></div>
       <div class="wallgrid picks" role="group" aria-label="九幅候选">${wall.map((s, i) => `<button class="card" data-at="${i}" aria-label="${coord(i)} ${s.name}">${scenes.svg(s)}<span class="cap"><b>${coord(i)}</b>${s.name}</span></button>`).join('')}</div>
@@ -210,12 +243,42 @@
   /* 揭晓：每件作品下列出谁猜了什么，每一分都有出处。 */
   function verdicts(round, seat) {
     return rules.resultOf(game, round).edges.filter(e => e.of === seat).map(e =>
-      `<li class="${e.hit ? 'hit' : 'miss'}"><b aria-hidden="true">${e.hit ? '✓' : '✗'}</b><span>${SEATS[e.by]}猜 ${coord(e.at)} ${wall[e.at].name}</span><em>${e.hit ? `${SEATS[e.by]}、${SEATS[seat]}各 +1` : '不得分'}</em></li>`).join('');
+      `<li class="${e.hit ? 'hit' : 'miss'}"><b aria-hidden="true">${e.hit ? '✓' : '✗'}</b><span>${name(e.by)}猜 ${coord(e.at)} ${wall[e.at].name}</span><em>${e.hit ? `${name(e.by)}、${name(seat)}各 +1` : '不得分'}</em>${rules.isBot(game, e.by) ? whyHTML(round, seat, e.by) : ''}</li>`).join('');
+  }
+
+  /* ---------- 电脑为什么这么猜 ---------- */
+  const PLACE = ['左上', '上中', '右上', '左中', '正中', '右中', '左下', '下中', '右下'];
+  const pct = v => Math.round(v * 100) + '%';
+  /* 取整后分不出高下时多给一位小数。 */
+  const versusText = (a, b) => (pct(a) === pct(b) ? [a, b].map(v => (v * 100).toFixed(1) + '%') : [pct(a), pct(b)]);
+  function reading(round, seat, by) {
+    const target = rules.targetsOf(game, round)[seat], tool = rules.toolOf(seat, round), data = game.rounds[round].works[seat];
+    return { target, tool, data, eye: eyeOf(by), x: ai.explain(tool, data, wall, eyeOf(by), target, rules.lotOf(game, round, by) + seat) };
+  }
+  /* 一句话说清：看的是哪儿，像在哪儿，和谁差多少。 */
+  function reason({ tool, eye, x }) {
+    const a = x.top, b = x.rival, [p, q] = versusText(a.score, b.score), close = `${wall[a.at].name} ${p}，${wall[b.at].name} ${q}`;
+    if (x.tie) return `${eye.name}，有几幅分不出高下，抽签选了${wall[a.at].name}。`;
+    if (tool !== 4 && a.score < 0.2) return `${eye.name}，那里几乎没有东西可认，勉强选了${wall[a.at].name}。`;
+    if (tool === 4) return a.shared.length ? `${eye.name}，认出${a.shared.map(i => tools.STAMPS[i]).join('、')}。${close}。` : `${eye.name}，三枚章都对不上，勉强挑了一幅。`;
+    return `${eye.name}，${PLACE[x.zone]}格最说明问题。${close}。`;
+  }
+  const whyHTML = (round, seat, by) => { const r = reading(round, seat, by); return `<p class="why">${reason(r)}<button class="btn" data-why="${round},${seat},${by}" aria-label="看${name(by)}怎么比对的">比对</button></p>`; };
+  function openWhy(round, seat, by) {
+    const r = reading(round, seat, by), rows = r.x.list.slice(0, 3);
+    if (!rows.some(o => o.at === r.target)) rows.push(r.x.list.find(o => o.at === r.target));
+    const lens = r.tool === 4 ? '' : `<i class="lens" style="grid-template-rows:repeat(3,1fr)" aria-hidden="true">${[0, 3, 6].map(z => `<b style="opacity:${(1 - r.eye.zones[z]) * 0.75}"></b>`).join('')}</i>`;
+    whyEl.innerHTML = `<header class="bar"><h2>${name(by)}${r.eye.name}</h2><button class="btn" data-close>收起</button></header>
+      <div class="pair"><figure class="lensed">${pieces.html(r.tool, r.data)}${lens}<figcaption>${name(seat)}的作品</figcaption></figure><figure class="lensed">${scenes.svg(wall[r.x.top.at])}${lens}<figcaption>${name(by)}认成${wall[r.x.top.at].name}</figcaption></figure></div>
+      <p>${reason(r)}</p>
+      <ol class="sims">${rows.map(o => `<li>${scenes.svg(wall[o.at])}<span>${title(o.at)}${o.at === r.target ? '<small>正确答案</small>' : ''}<i style="width:${pct(o.score)}"></i></span><b>${(o.score * 100).toFixed(1)}%</b></li>`).join('')}</ol>
+      <p class="note">${r.tool === 4 ? `${r.eye.name}的电脑，对${r.eye.key === 'high' ? '日月云山' : '地上的东西'}更上心。` : '暗下去的部分它不看或看得很轻。'}相似度由图形算出，与图名无关。</p>`;
+    whyEl.showModal();
   }
   function roundHTML(round) {
     const targets = rules.targetsOf(game, round);
     return game.rounds[round].works.map((data, seat) => `<section class="result">
-      <h2>${SEATS[seat]}造的是 ${title(targets[seat])}</h2>
+      <h2>${name(seat)}造的是 ${title(targets[seat])}</h2>
       <div class="pair"><figure>${pieces.html(rules.toolOf(seat, round), data)}</figure><figure>${scenes.svg(wall[targets[seat]])}</figure></div>
       <ul class="edges">${verdicts(round, seat)}</ul></section>`).join('');
   }
@@ -223,18 +286,18 @@
     const r = rules.resultOf(game, game.round), sum = rules.totals(game);
     return `${top(`第 ${game.round + 1} 轮揭晓`)}
       <table class="score"><thead><tr><th scope="col">席位</th><th scope="col">猜中别人</th><th scope="col">被人猜中</th><th scope="col">本轮</th><th scope="col">累计</th></tr></thead>
-      <tbody>${SEATS.map((n, i) => `<tr><th scope="row">${n}</th><td>${r.guessed[i]}</td><td>${r.read[i]}</td><td><b>+${r.total[i]}</b></td><td>${sum[i]}</td></tr>`).join('')}</tbody></table>
+      <tbody>${SEATS.map((n, i) => `<tr><th scope="row">${name(i)}${rules.isBot(game, i) ? `<small>${eyeOf(i).name}</small>` : ''}</th><td>${r.guessed[i]}</td><td>${r.read[i]}</td><td><b>+${r.total[i]}</b></td><td>${sum[i]}</td></tr>`).join('')}</tbody></table>
       ${roundHTML(game.round)}
       <button class="btn main" data-act="next" data-seq="${game.seq}">${game.round + 1 < ROUNDS ? `进入第 ${game.round + 2} 轮，材料轮换` : '看总榜'}</button>`;
   }
   function rankHTML() {
     const rank = rules.ranking(rules.totals(game));
-    const best = rank.filter(x => x.rank === 1).map(x => SEATS[x.seat]);
+    const best = rank.filter(x => x.rank === 1).map(x => name(x.seat));
     return `${top('总榜')}
-      <p class="lead">${best.length === 1 ? `${best[0]}胜出` : best.length === SEATS.length ? '三人同分，并列胜出' : `${best.join('、')}并列胜出`}</p>
-      <ol class="rank">${rank.map(x => `<li class="${x.rank === 1 ? 'first' : ''}"><span>第 ${x.rank} 名</span><strong>${SEATS[x.seat]}</strong><b>${x.score} 分</b></li>`).join('')}</ol>
-      <div class="stack">${game.rounds.map((_, r) => `<details><summary>第 ${r + 1} 轮　${rules.resultOf(game, r).total.map((v, i) => `${SEATS[i]} +${v}`).join('　')}</summary>${roundHTML(r)}</details>`).join('')}</div>
-      <div class="stack"><button class="btn main" data-act="trio">换一组坐标再来</button><button class="btn" data-act="again">同样的坐标重玩</button></div>`;
+      <p class="lead">${best.length === 1 ? `${best[0]}胜出` : best.length === SEATS.length ? '三席同分，并列胜出' : `${best.join('、')}并列胜出`}</p>
+      <ol class="rank">${rank.map(x => `<li class="${x.rank === 1 ? 'first' : ''}"><span>第 ${x.rank} 名</span><strong>${name(x.seat)}</strong><b>${x.score} 分</b></li>`).join('')}</ol>
+      <div class="stack">${game.rounds.map((_, r) => `<details><summary>第 ${r + 1} 轮　${rules.resultOf(game, r).total.map((v, i) => `${name(i)} +${v}`).join('　')}</summary>${roundHTML(r)}</details>`).join('')}</div>
+      <div class="stack"><button class="btn main" data-act="fresh">换一组坐标再来</button><button class="btn" data-act="again">同样的坐标重玩</button></div>`;
   }
 
   /* 单人练习 */
@@ -243,7 +306,7 @@
     return `${top(`第 ${game.round + 1} 件已封存`)}
       <p class="lead">${title(t)}</p>
       <div class="pair"><figure>${work(rules.view(game, 0).works[0])}<figcaption>你的作品</figcaption></figure><figure>${scenes.svg(wall[t])}<figcaption>原景</figcaption></figure></div>
-      <p class="note">打开图墙，看看这件作品会不会被认成别的景。</p>
+      <div class="result"><h2>电脑会认成什么</h2><ul class="edges">${[1, 2].map(by => { const r = reading(game.round, 0, by), at = r.x.top.at; return `<li class="${r.x.hit ? 'hit' : 'miss'}"><b aria-hidden="true">${r.x.hit ? '✓' : '✗'}</b><span>${SEATS[by]}认成 ${coord(at)} ${wall[at].name}</span><em>${r.x.hit ? '认出来了' : '认错了'}</em>${whyHTML(game.round, 0, by)}</li>`; }).join('')}</ul></div>
       <button class="btn main" data-act="next" data-seq="${game.seq}">${game.round + 1 < ROUNDS ? `下一件，换${TOOLS[rules.toolOf(0, game.round + 1)].name}` : '看这组作品'}</button>`;
   }
   function endHTML() {
@@ -259,7 +322,10 @@
     ask({ head: '放弃进行中的这局？', body: `<p>${progress()}。已造好的作品和分数会清掉。</p>`, no: '留着', yes: '开新局', onYes: go });
   }
   const actions = {
+    versus: () => begin('versus'),
+    duo: () => begin('duo'),
     trio: () => begin('trio'),
+    fresh: () => begin(game.mode),
     solo: () => begin('solo'),
     again: () => begin(game.mode, game.seed),
     resume: enter,
@@ -269,7 +335,7 @@
     zoom: () => openWall(mine().target),
     help: () => ask({
       head: '规则', yes: '知道了',
-      body: `<ol class="help"><li>每人暗抽一个坐标，用分到的材料造出那幅景。坐标可能重复。</li><li>三件都封存后，轮流猜另外两件造的是哪幅。</li><li>猜中一次，猜的人和造的人各得 1 分。一轮最多 4 分。</li><li>材料每轮换手，五轮里每人用遍彩砖、长绳、棍石、积木、印章。总分高者胜，同分并列。</li></ol>`
+      body: `<ol class="help"><li>每人暗抽一个坐标，用分到的材料造出那幅景。坐标可能重复。</li><li>三件都封存后，轮流猜另外两件造的是哪幅。</li><li>猜中一次，猜的人和造的人各得 1 分。一轮最多 4 分。</li><li>电脑和你一样只看图墙与作品。乙看重画的上边，丙看重下边，揭晓后点“比对”能看它怎么认的。</li><li>材料每轮换手，五轮里每人用遍彩砖、长绳、棍石、积木、印章。总分高者胜，同分并列。</li></ol>`
     }),
     next: b => act({ type: 'next' }, +b.dataset.seq),
     seal: () => {
@@ -295,6 +361,13 @@
     if (performance.now() < guardUntil || editor.click(e)) return;
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.why) return openWhy(...b.dataset.why.split(',').map(Number));
+    if (b.dataset.level) {
+      level = +b.dataset.level;
+      app.querySelectorAll('[data-level]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      app.querySelector('.levelnote').textContent = levelNote();
+      return;
+    }
     if (b.dataset.of) { of = +b.dataset.of; return patchGuess(); }
     if (b.dataset.at) { act({ type: 'pick', of, at: +b.dataset.at }); return patchGuess(); }
     if (actions[b.dataset.act]) actions[b.dataset.act](b);

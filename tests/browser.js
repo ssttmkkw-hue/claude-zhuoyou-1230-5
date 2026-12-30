@@ -1,10 +1,10 @@
 /* 真实浏览器自测，无第三方依赖：node tests/browser.js [截图目录]
-   可用 CHROME 指定浏览器路径。页面挂在 /sub/game/ 下，模拟 GitHub Pages 项目子路径。 */
+   可用 CHROME 指定浏览器路径。ONLY=320 只跑一档视口加末段，ONLY=其他 只跑末段。页面挂在 /sub/game/ 下，模拟 GitHub Pages 项目子路径。 */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const { spawn } = require('child_process');
 const assert = require('node:assert/strict');
-const ROOT = path.join(__dirname, '..'), BASE = '/sub/game/', SHOTS = process.argv[2];
+const ROOT = path.join(__dirname, '..'), BASE = '/sub/game/', SHOTS = process.argv[2], ONLY = process.env.ONLY;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -67,7 +67,7 @@ async function main() {
     /* 可见按钮至少 44×44、不出横向边界、同层按钮互不重叠。 */
     const layout = async (name, noScroll) => {
       const r = await js(`(()=>{const top=document.querySelector('dialog[open]')||document.getElementById('app');
-        const b=[...top.querySelectorAll('button')].map(e=>[e.getBoundingClientRect(),e.textContent.trim()||e.getAttribute('aria-label')]);
+        const b=[...top.querySelectorAll('button')].filter(e=>e.checkVisibility()).map(e=>[e.getBoundingClientRect(),e.textContent.trim()||e.getAttribute('aria-label')]);
         const bad=b.filter(([r])=>r.width<44||r.height<44||r.left<0||r.right>innerWidth+.5).map(x=>x[1]);
         for(let i=0;i<b.length;i++)for(let j=0;j<i;j++){const p=b[i][0],q=b[j][0];if(p.left<q.right-.5&&q.left<p.right-.5&&p.top<q.bottom-.5&&q.top<p.bottom-.5)bad.push(b[i][1]+' 压住 '+b[j][1])}
         const d=document.documentElement;return{bad,x:Math.max(d.scrollWidth-innerWidth,top.scrollWidth-top.clientWidth),y:d.scrollHeight-innerHeight}})()`);
@@ -98,7 +98,7 @@ async function main() {
     };
     const seal = async () => { await tap('.seal'); await twice('[data-yes]'); };
 
-    for (const [w, h] of [[320, 568], [390, 844], [430, 932]]) {
+    for (const [w, h] of [[320, 568], [390, 844], [430, 932]].filter(v => !ONLY || ONLY === String(v[0]))) {
       shotSize = `${w}x${h}`; console.log(shotSize);
       await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
       await load(); await js('localStorage.clear()'); await load();
@@ -130,7 +130,8 @@ async function main() {
       assert.deepEqual(await saved(), before); assert.equal(await js(`document.querySelectorAll('.cell .brick').length`), 3); done('图墙放大收起，刷新后续上');
 
       await build(0, (await saved()).bag[0]); await shot('brick'); await tap('.seal'); await layout('确认'); await tap('[data-no]'); await seal();
-      assert.equal((await saved()).phase, 'reveal'); await layout('对照', true); await shot('compare'); await twice('[data-act=next]');
+      assert.equal((await saved()).phase, 'reveal'); await layout('对照'); assert.equal(await js(`document.querySelectorAll('.edges .why').length`), 2); await shot('compare');
+      await tap('[data-why]'); await layout('练习比对'); assert.ok(await js(`document.querySelectorAll('.sims li').length>=3`)); await tap('[data-close]'); await twice('[data-act=next]');
       assert.deepEqual([(await saved()).round, (await saved()).phase], [1, 'build']); done('取消封存、连点只算一次');
 
       await layout('长绳台', true); assert.equal(await js(`document.querySelector('[data-ed=take]').disabled`), true);
@@ -192,17 +193,46 @@ async function main() {
       assert.deepEqual(await js(`[...document.querySelectorAll('.rank li')].map(l=>l.querySelector('strong').textContent+parseInt(l.querySelector('b').textContent)).sort()`), sum.map((v, i) => '甲乙丙'[i] + v).sort());
       await tap('summary'); await layout('总榜展开'); done('三人局五轮：传机遮屏不泄密，刷新与切后台重新遮屏，逐轮分数与命中数相符');
 
+      /* 一人对两台电脑：真人只动自己的席位，界面分数与逐条依据相符。 */
+      const settle = async ph => { for (let k = 0; k < 100; k++) { const s = await saved(); if (s.phase === ph && s.seat === 0) { await sleep(480); return s; } await sleep(50); } throw new Error('电脑没有走到 ' + ph); };
+      await tap('[data-act=home]'); await sleep(450); await tap('[data-level="1"]'); await layout('选眼力'); assert.match(await text('.levelnote'), /很少认错/); await tap('[data-level="0"]');
+      await tap('[data-act=versus]'); await sleep(450); let v = 0; const mark = [0, 0, 0];
+      for (let r = 0; r < 5; r++) {
+        const bag = (await saved()).bag.slice(r * 3, r * 3 + 3);
+        assert.equal(await js(`document.querySelectorAll('.target').length`), 1); await build(r, bag[0]);
+        await tap('.seal'); await tap('[data-yes]');
+        if (!r) { await sleep(60); assert.match(await text('h1'), /在造景/); assert.equal(await leak(), 0); await layout('电脑造景', true); await shot('bots');
+          await load(); await sleep(400); assert.equal((await saved()).seat, 1); await tap('[data-act=resume]'); }
+        await settle('guess'); await layout('对局猜图', true);
+        for (const o of [1, 2]) { await tap(`[data-at="${(bag[o] + (o === 2 && r % 2)) % 9}"]`); if (r < 2) await shot(`versus-guess${r}${o}`); await tap('[data-act=confirm]'); await sleep(450); }
+        await tap('[data-yes]'); const s = await settle('reveal');
+        [0, 1, 2].forEach(by => [0, 1, 2].forEach(o => { if (by !== o && s.rounds[r].guesses[by][o] === bag[o]) { mark[by]++; mark[o]++; } }));
+        assert.deepEqual(await js(`[...document.querySelectorAll('.score tbody tr')].map(t=>+t.children[4].textContent)`), mark); v += await js(`document.querySelectorAll('.edges .miss .why').length`);
+        assert.equal(await js(`document.querySelectorAll('.edges .why').length`), 4); assert.doesNotMatch(await js(`document.getElementById('app').textContent`), /undefined|NaN/);
+        await layout('对局揭晓'); if (r < 2) await shot('versus-reveal' + r);
+        const all = await js(`document.querySelectorAll('[data-why]').length`);
+        for (let k = 0; k < all; k++) { await js(`document.querySelectorAll('[data-why]')[${k}].click()`); if (!k) await layout('比对'); assert.doesNotMatch(await text('#why'), /undefined|NaN/); assert.match(await text('#why'), /正确答案/); if (k < 2 && r < 2) await shot(`why${r}${k}`); await tap('[data-close]'); }
+        await twice('[data-act=next]');
+      }
+      assert.equal((await saved()).phase, 'end'); await layout('对局总榜'); await shot('versus-rank'); done(`一人对两台电脑：五轮走完，分数 ${mark.join('、')}，电脑认错 ${v} 次，逐条可查，电脑行动中刷新能接上`);
+
       const old = await saved();
       await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
       await tap('[data-act=again]'); await sleep(450); let now = await saved();
-      assert.deepEqual([now.seed, now.mode, now.round], [old.seed, 'trio', 0]); assert.ok(now.id > old.id);
+      assert.deepEqual([now.seed, now.mode, now.round], [old.seed, 'versus', 0]); assert.ok(now.id > old.id);
       await tap('[data-act=home]'); await sleep(450); await layout('有进度的首页'); await tap('[data-act=trio]'); await layout('重开确认');
       await tap('[data-no]'); assert.equal((await saved()).id, now.id);
       await tap('[data-act=solo]'); await tap('[data-yes]'); await sleep(450); assert.equal((await saved()).mode, 'solo');
       await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); done('断网后重玩、换模式重开');
+      /* 两人加电脑：甲乙传机，丙自动。 */
+      await tap('[data-act=home]'); await sleep(450); await tap('[data-act=duo]'); await tap('[data-yes]'); await sleep(450);
+      { const bag = (await saved()).bag; for (const k of [0, 1]) { assert.match(await text('h1'), new RegExp('请交给' + '甲乙'[k])); await tap('[data-act=uncover]'); await sleep(450); await build(k, bag[k]); await tap('.seal'); await tap('[data-yes]'); await sleep(450); } }
+      await settle('guess'); assert.match(await text('h1'), /请交给甲/); assert.equal(await leak(), 0); done('两人加电脑：甲乙传机，丙自动造景后回到遮屏');
     }
 
     console.log('其他');
+    if (ONLY) await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await load(); await js('localStorage.clear()'); await load(); await sleep(400); await tap('[data-act=solo]'); await sleep(450);
     await js(`document.querySelector('[data-tray="1"]').focus()`); await key('Enter', 13);
     await js(`document.querySelector('[data-cell="0"]').focus()`); await key('ArrowRight', 39); await key('ArrowDown', 40); await key('Enter', 13);
     assert.equal(await cells(), '....1....'); assert.equal(await js(`document.activeElement.dataset.cell`), '4');

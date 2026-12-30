@@ -1,0 +1,140 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+['rng', 'tools', 'rules', 'scenes', 'features', 'drafts', 'ai'].forEach(f => require('../js/' + f + '.js'));
+const { rules, tools, scenes, drafts, ai, rng } = globalThis.JG;
+const { TOOLS } = tools;
+const wall = scenes.groups[0];
+const T5 = [0, 1, 2, 3, 4];
+const clone = x => JSON.parse(JSON.stringify(x));
+const top = (tool, d, eye) => ai.rank(tool, d, wall, eye)[0].at;
+const moveOf = s => ai.move(rules.view(s, s.seat), wall, rules.lotOf(s, s.round, s.seat));
+const act = (s, a) => { const r = rules.apply(s, { id: s.id, seat: s.seat, seq: s.seq, ...a }); assert.ok(r.ok, r.error); return r.state; };
+/* 真人那席用现成作品直接落子：把草案当作编辑结果塞进局面，再走正常封存。 */
+const human = (s, data) => act({ ...s, draft: data }, { type: 'seal' });
+const bots = s => { while (rules.botTurn(s)) { assert.deepEqual(rules.restore(JSON.stringify(s)), s); s = act(s, moveOf(s)); } return s; };
+const start = (seed, level = 0, mode = 'versus') => rules.newGame({ seed, mode, id: 1, level });
+function dice(seed) { let st = seed; return () => { const r = rng.next(st); st = r.state; return r.value; }; }
+
+test('四十五组场景材料：两种草案都合法且不同，至少一种能唯一命中', () => {
+  T5.forEach(t => wall.forEach((s, i) => {
+    const two = drafts.of(s, t, wall);
+    assert.equal(two.length, 2); assert.notDeepEqual(two[0], two[1]);
+    two.forEach(d => assert.ok(TOOLS[t].sealed(d), s.name + TOOLS[t].name));
+    assert.ok(two.some(d => { const r = ai.rank(t, d, wall); return r[0].at === i && r[0].score - r[1].score > 0.01; }), s.name + TOOLS[t].name + ' 无法唯一命中');
+  }));
+});
+
+test('相似度在 0–1 之间，九区得分之和等于相似度', () => {
+  T5.forEach(t => wall.forEach(s => drafts.of(s, t, wall).forEach(d => [undefined, ai.eyeOf(1, 0), ai.eyeOf(2, 1)].forEach(eye => ai.rank(t, d, wall, eye).forEach(r => {
+    assert.ok(r.score >= 0 && r.score <= 1 + 1e-9);
+    if (r.zones) assert.ok(Math.abs(r.zones.reduce((a, b) => a + b) - r.score) < 1e-9);
+  })))));
+});
+
+test('手抖也认得：零件与绳点各偏移最多 7，一视同仁的比对仍认出八成五以上', () => {
+  const r = dice(9), off = () => (r() - 0.5) * 14;
+  for (const t of [1, 2, 3]) {
+    let ok = 0, n = 0;
+    wall.forEach((s, i) => drafts.of(s, t, wall).forEach(d => { for (let k = 0; k < 4; k++) {
+      const moved = d.reduce((w, it, a) => {
+        if (t === 1) return it.reduce((v, p, q) => TOOLS[1].edit(v, { op: 'put', i: a, p: q, x: p[0] + off(), y: p[1] + off() }).data || v, w);
+        return it ? TOOLS[t].edit(w, { op: 'put', i: a, x: it.x + off(), y: it.y + off() }).data || w : w;
+      }, d);
+      n++; if (top(t, moved) === i) ok++;
+    } }));
+    console.log(`${TOOLS[t].name} 抖动后 ${ok}/${n}`);
+    assert.ok(ok / n >= 0.85);
+  }
+});
+
+test('粗看会认错，细看很少认错', () => {
+  const rate = level => {
+    let ok = 0;
+    for (const [a, b] of [[1, 2], [2, 1]]) T5.forEach(tool => wall.forEach((_, target) => { if (top(tool, ai.craft({ seat: a, tool, target, level }, wall, 0), ai.eyeOf(b, level)) === target) ok++; }));
+    return ok / 90;
+  };
+  const quick = rate(0), sharp = rate(1);
+  console.log(`两台电脑互猜命中：粗看 ${(quick * 100).toFixed(0)}%，细看 ${(sharp * 100).toFixed(0)}%`);
+  assert.ok(quick > 0.55 && quick < 0.8); assert.ok(sharp > 0.85 && sharp < 1);
+});
+
+test('对调看不见的信息，电脑的动作不变；换掉短名与编号也不变', () => {
+  let s = human(start(77), drafts.of(wall[0], 0, wall)[0]);
+  const lot = rules.lotOf(s, 0, 1), same = p => { const c = clone(s); p(c); assert.deepEqual(ai.move(rules.view(c, c.seat), wall, lot), ai.move(rules.view(s, s.seat), wall, lot)); };
+  assert.equal(s.seat, 1);
+  same(c => { c.bag[0] = 8 - c.bag[0]; c.bag[2] = (c.bag[2] + 1) % 9; c.rounds[0].works[0] = [5, 5, 5, 5, 5, 5, 5, 5, 5]; c.seed = 1; });
+  s = act(s, moveOf(s)); s = act(s, moveOf(s)); assert.equal(s.phase, 'guess');
+  s = act(s, { type: 'pick', of: 1, at: 0 }); s = act(s, { type: 'pick', of: 2, at: 0 }); s = act(s, { type: 'lock' }); assert.equal(s.seat, 1);
+  same(c => { c.bag[0] = 8 - c.bag[0]; c.bag[2] = (c.bag[2] + 1) % 9; c.rounds[0].guesses[0] = [null, 5, 5]; c.seed = 1; });
+  const blind = wall.map((x, i) => ({ ...x, name: '甲乙丙丁戊己庚辛壬'[i] }));
+  T5.forEach(t => wall.forEach(x => drafts.of(x, t, wall).forEach(d => assert.deepEqual(ai.rank(t, d, blind).map(o => o.at), ai.rank(t, d, wall).map(o => o.at)))));
+});
+
+test('同分抽签：同一签号结果固定，不同签号会换人', () => {
+  const blank = [[[2, 98], [30, 98], [60, 98], [98, 98]], []];   // 绳子全在下边，看上边的电脑什么也看不到
+  const picks = Array.from({ length: 40 }, (_, lot) => ai.rank(1, blank, wall, ai.eyeOf(1, 0), lot)[0].at);
+  assert.deepEqual(picks, Array.from({ length: 40 }, (_, lot) => ai.rank(1, blank, wall, ai.eyeOf(1, 0), lot)[0].at));
+  assert.ok(new Set(picks).size > 1); assert.equal(ai.explain(1, blank, wall, ai.eyeOf(1, 0), 0, 3).tie, true);
+});
+
+test('可解释的误判：看漏的地方说得清，数字对得上', () => {
+  /* 甲只用一条绳圈出月亮，下边空白：看上边的乙认得，看下边的丙只能抽签。 */
+  const moon = [[[68, 26], [72, 10], [88, 12], [86, 30]], []];
+  assert.equal(top(1, moon, ai.eyeOf(1, 0)), 3);
+  assert.equal(ai.explain(1, moon, wall, ai.eyeOf(2, 0), 3, 5).tie, true);
+  /* 两台电脑互相认错的每一次，指出的那一格确实让错图占了便宜。 */
+  let wrong = 0;
+  for (const [a, b] of [[1, 2], [2, 1]]) for (const tool of [0, 1, 2, 3]) wall.forEach((s, target) => {
+    const x = ai.explain(tool, ai.craft({ seat: a, tool, target, level: 0 }, wall, 0), wall, ai.eyeOf(b, 0), target, 0);
+    if (x.hit || x.tie) return;
+    wrong++;
+    assert.equal(x.rival.at, target); assert.ok(x.top.score > x.rival.score); assert.ok(x.top.zones[x.zone] > x.rival.zones[x.zone]);
+    assert.ok(ai.eyeOf(b, 0).zones[x.zone] > 0, '不该拿没看的格子当理由');
+  });
+  assert.ok(wrong > 10);
+});
+
+test('真人不能整件上交，电脑席不能逐步编辑，非法作品被拒绝', () => {
+  let s = start(3); const no = (a, e) => assert.equal(rules.apply(s, { id: 1, seat: s.seat, seq: s.seq, ...a }).error, e);
+  no({ type: 'present', data: Array(9).fill(1) }, 'phase');
+  s = human(s, Array(9).fill(1)); no({ type: 'seal' }, 'phase'); no({ type: 'undo' }, 'phase'); no({ type: 'edit', edit: { op: 'clear' } }, 'phase');
+  no({ type: 'present', data: [[], []] }, 'incomplete'); no({ type: 'present' }, 'incomplete');
+  const old = clone(start(4)); delete old.level; assert.equal(rules.restore(JSON.stringify(old)).level, 0);
+  assert.equal(rules.restore(JSON.stringify({ ...start(4), level: 2 })), null);
+});
+
+test('一人对两台电脑：整局可复现，每个猜测都能用 explain 复述，认真玩有机会赢', () => {
+  for (const level of [0, 1]) {
+    const roll = dice(2026); let win = 0, sum = [0, 0, 0]; const games = 60;
+    for (let seed = 1; seed <= games; seed++) {
+      let s = start(seed, level); const log = [];
+      for (let r = 0; r < 5; r++) {
+        const goal = rules.targetsOf(s, r), tool = rules.toolOf(0, r);
+        /* 模拟一位认真的真人：造得清楚，猜图八成五猜对。 */
+        const gap = d => { const l = ai.rank(tool, d, wall); return l[0].at === goal[0] ? l[0].score - l[1].score : -1; };
+        const [a, b] = drafts.of(wall[goal[0]], tool, wall);
+        s = bots(human(s, gap(a) >= gap(b) ? a : b));
+        [1, 2].forEach(of => { s = act(s, { type: 'pick', of, at: roll() < 0.85 ? goal[of] : (goal[of] + 1 + Math.floor(roll() * 8)) % 9 }); });
+        s = bots(act(s, { type: 'lock' })); assert.equal(s.phase, 'reveal');
+        [1, 2].forEach(by => [0, 1, 2].forEach(of => {
+          if (of === by) return;
+          const at = s.rounds[r].guesses[by][of], x = ai.explain(rules.toolOf(of, r), s.rounds[r].works[of], wall, ai.eyeOf(by, level), goal[of], rules.lotOf(s, r, by) + of);
+          assert.equal(x.top.at, at); assert.equal(x.hit, at === goal[of]); log.push(at);
+        }));
+        s = act(s, { type: 'next' });
+      }
+      const t = rules.totals(s); t.forEach((v, i) => { sum[i] += v; }); if (t[0] === Math.max(...t)) win++;
+      if (seed === 1) { let again = start(1, level); again = bots(human(again, s.rounds[0].works[0])); assert.deepEqual(again.rounds[0].works, s.rounds[0].works); }
+    }
+    console.log(`${ai.LEVELS[level]}：平均分 ${sum.map(v => (v / games).toFixed(1)).join(' / ')}，真人夺冠或并列 ${(win / games * 100).toFixed(0)}%`);
+    if (!level) assert.ok(win / games > 0.35);
+  }
+});
+
+test('两人加一台电脑：只有丙席由电脑坐', () => {
+  let s = start(8, 0, 'duo'); assert.deepEqual([0, 1, 2].map(i => rules.isBot(s, i)), [false, false, true]);
+  const play = d => { s = human(s, d); };
+  play(drafts.of(wall[1], 0, wall)[0]); assert.equal(rules.botTurn(s), false); play(drafts.of(wall[2], 1, wall)[0]); assert.equal(rules.botTurn(s), true);
+  s = bots(s); assert.deepEqual([s.phase, s.seat], ['guess', 0]);
+});

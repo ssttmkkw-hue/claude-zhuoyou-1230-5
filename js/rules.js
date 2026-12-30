@@ -10,7 +10,10 @@
   const HISTORY = 60;
   const VERSION = 2;
   const SEATS = ['甲', '乙', '丙'];
-  const PLAYERS = { solo: 1, trio: 3 };   // 单人练习没有猜测与计分
+  /* 席数与真人数，真人坐前面的席位，其余由电脑坐。单人练习没有猜测与计分。 */
+  const PLAYERS = { solo: 1, versus: 3, duo: 3, trio: 3 };
+  const HUMANS = { solo: 1, versus: 1, duo: 2, trio: 3 };
+  const LEVELS = 2;           // 电脑的眼力档位
 
   const isInt = (n, lo, hi) => Number.isInteger(n) && n >= lo && n < hi;
   const coord = i => 'ABC'[i % 3] + (Math.floor(i / 3) + 1);
@@ -24,15 +27,19 @@
   }
 
   const players = s => PLAYERS[s.mode];
+  const isBot = (s, seat) => seat >= HUMANS[s.mode];
+  const botTurn = s => (s.phase === 'build' || s.phase === 'guess') && isBot(s, s.seat);
+  /* 电脑同分时的签号，由种子、轮次、席位推出，刷新后不变。只把签号交给电脑，不给种子。 */
+  const lotOf = (s, round, seat) => G.rng.next((s.seed ^ Math.imul(round * 3 + seat + 1, 0x9e3779b1)) >>> 0).state;
   const toolOf = (seat, round) => (seat + round) % TOOLS.length;
   const targetOf = (s, seat, round) => s.bag[round * players(s) + seat];
   const freshRound = () => ({ works: [], guesses: [] });
   const noPicks = s => Array(players(s)).fill(null);
 
-  function newGame({ seed, mode, id }) {
+  function newGame({ seed, mode, id, level = 0 }) {
     seed = seed >>> 0;
     const bag = makeBag(seed);
-    const s = { v: VERSION, id, mode, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
+    const s = { v: VERSION, id, mode, level, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
     s.draft = TOOLS[toolOf(0, 0)].empty();
     s.picks = noPicks(s);
     return s;
@@ -52,6 +59,8 @@
 
     if (s.phase === 'build') {
       const tool = TOOLS[toolOf(s.seat, s.round)];
+      /* 电脑整件交上来，真人只能逐步编辑再封存；两条路的合法性检查相同。 */
+      if (isBot(s, s.seat) !== (a.type === 'present')) return fail('phase');
       if (a.type === 'edit') {
         const r = tool.edit(s.draft, a.edit);
         return r.error ? fail(r.error) : done({ draft: r.data, history: s.history.concat([s.draft]).slice(-HISTORY) });
@@ -60,9 +69,10 @@
         if (!s.history.length) return fail('empty');
         return done({ draft: s.history[s.history.length - 1], history: s.history.slice(0, -1) });
       }
-      if (a.type === 'seal') {
-        if (!tool.sealed(s.draft)) return fail('incomplete');
-        const rounds = record({ works: now.works.concat([s.draft]) });
+      if (a.type === 'seal' || a.type === 'present') {
+        const data = a.type === 'seal' ? s.draft : a.data;
+        if (!tool.sealed(data)) return fail('incomplete');
+        const rounds = record({ works: now.works.concat([data]) });
         if (s.seat + 1 < n) return done(Object.assign(buildTurn(s.seat + 1, s.round), { rounds }));
         return done({ rounds, phase: n > 1 ? 'guess' : 'reveal', seat: 0, history: [], draft: null, picks: noPicks(s) });
       }
@@ -110,12 +120,12 @@
   /* 同分并列，名次相同。 */
   const ranking = sums => sums.map((score, seat) => ({ seat, score, rank: 1 + sums.filter(v => v > score).length })).sort((a, b) => a.rank - b.rank || a.seat - b.seat);
 
-  /* 某席能看到的副本：公开信息加自己的私密信息。界面与以后的 AI 都只拿这个。 */
+  /* 某席能看到的副本：公开信息加自己的私密信息。界面与电脑都只拿这个。 */
   function view(s, seat) {
     const active = s.seat === seat;
     const open = s.phase !== 'build';
     return {
-      id: s.id, seq: s.seq, mode: s.mode, round: s.round, phase: s.phase, seat, active,
+      id: s.id, seq: s.seq, mode: s.mode, level: s.level, round: s.round, phase: s.phase, seat, active,
       tool: toolOf(seat, s.round), target: targetOf(s, seat, s.round), totals: totals(s),
       draft: active && s.phase === 'build' ? s.draft : null,
       canUndo: active && s.phase === 'build' && s.history.length > 0,
@@ -129,6 +139,8 @@
     try {
       const s = JSON.parse(raw);
       if (!s || s.v !== VERSION || !Object.prototype.hasOwnProperty.call(PLAYERS, s.mode)) return null;
+      if (s.level === undefined) s.level = 0;   // 第 2 轮的存档没有这一项
+      if (!isInt(s.level, 0, LEVELS)) return null;
       if (!isInt(s.seed, 0, 4294967296) || !isInt(s.id, 0, Number.MAX_SAFE_INTEGER) || !isInt(s.seq, 0, Number.MAX_SAFE_INTEGER)) return null;
       const n = players(s), bag = makeBag(s.seed);
       if (JSON.stringify(bag.tokens) !== JSON.stringify(s.bag) || s.rng !== bag.rng) return null;
@@ -156,5 +168,5 @@
     }
   }
 
-  G.rules = { CELLS, COPIES, ROUNDS, SEATS, coord, makeBag, newGame, players, toolOf, targetsOf, apply, scoreRound, resultOf, totals, ranking, view, restore };
+  G.rules = { CELLS, COPIES, ROUNDS, SEATS, coord, makeBag, newGame, players, isBot, botTurn, lotOf, toolOf, targetsOf, apply, scoreRound, resultOf, totals, ranking, view, restore };
 })(globalThis);
