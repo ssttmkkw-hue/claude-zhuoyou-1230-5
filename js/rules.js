@@ -16,7 +16,7 @@
   const HUMANS = { solo: 1, versus: 1, duo: 2, trio: 3 };
   const LEVELS = 2;           // 电脑的眼力档位
 
-  const GROUPS = 3, MIXED = 2, SCENES = 18;   // 图墙：第一组、第二组、混编。混编另记九幅图的编号 deck
+  const GROUPS = 4, MIXED = 2, SCENES = 27;   // 图墙代号：0、1、3 是三组固定的图，2 是混编，另记九幅图的编号 deck
 
   const isInt = (n, lo, hi) => Number.isInteger(n) && n >= lo && n < hi;
   const coord = i => 'ABC'[i % 3] + (Math.floor(i / 3) + 1);
@@ -36,14 +36,15 @@
   const lotOf = (s, round, seat) => G.rng.next((s.seed ^ Math.imul(round * 3 + seat + 1, 0x9e3779b1)) >>> 0).state;
   /* first 是甲第一轮用的材料：五轮局从彩砖起，三轮快速局和练习可以从别的起。 */
   const toolOf = (seat, round, first = 0) => (seat + round + first) % TOOLS.length;
-  const targetOf = (s, seat, round) => s.bag[round * players(s) + seat];
+  /* 练习可以自己挑一幅 goal，五种材料都造它；对局一律从袋里抽。 */
+  const targetOf = (s, seat, round) => (s.goal === null ? s.bag[round * players(s) + seat] : s.goal);
   const freshRound = () => ({ works: [], guesses: [] });
   const noPicks = s => Array(players(s)).fill(null);
 
-  function newGame({ seed, mode, id, level = 0, group = 0, deck = null, len = ROUNDS, first = 0 }) {
+  function newGame({ seed, mode, id, level = 0, group = 0, deck = null, len = ROUNDS, first = 0, goal = null }) {
     seed = seed >>> 0;
     const bag = makeBag(seed);
-    const s = { v: VERSION, id, mode, level, group, deck: group === MIXED ? deck : null, len, first, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
+    const s = { v: VERSION, id, mode, level, group, deck: group === MIXED ? deck : null, len, first, goal: mode === 'solo' ? goal : null, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
     s.draft = TOOLS[toolOf(0, 0, first)].empty();
     s.picks = noPicks(s);
     return s;
@@ -92,6 +93,9 @@
         const last = s.seat + 1 === n;
         return done({ rounds, picks: noPicks(s), phase: last ? 'reveal' : 'guess', seat: last ? 0 : s.seat + 1 });
       }
+    } else if (s.phase === 'reveal' && a.type === 'redo' && n === 1) {
+      /* 练习里看过电脑怎么认，可以拿回这件接着改。 */
+      return done({ phase: 'build', draft: now.works[0], history: [], picks: noPicks(s), rounds: record(freshRound()) });
     } else if (s.phase === 'reveal' && a.type === 'next') {
       if (s.round + 1 >= s.len) return done({ phase: 'end' });
       return done(Object.assign(buildTurn(0, s.round + 1), { rounds: s.rounds.concat([freshRound()]) }));
@@ -148,6 +152,8 @@
       if (s.len === undefined) { s.len = ROUNDS; s.first = 0; }   // 同上，没有快速局
       if (!LENGTHS.includes(s.len) || !isInt(s.first, 0, TOOLS.length)) return null;
       if (s.deck === undefined) s.deck = null;   // 第 5 轮以前没有混编
+      if (s.goal === undefined) s.goal = null;   // 第 6 轮以前不能自选目标
+      if (s.goal !== null && !(s.mode === 'solo' && isInt(s.goal, 0, CELLS))) return null;
       if (s.group === MIXED ? !(Array.isArray(s.deck) && s.deck.length === CELLS && s.deck.every(i => isInt(i, 0, SCENES)) && new Set(s.deck).size === CELLS) : s.deck !== null) return null;
       if (!isInt(s.level, 0, LEVELS) || !isInt(s.group, 0, GROUPS)) return null;
       if (!isInt(s.seed, 0, 4294967296) || !isInt(s.id, 0, Number.MAX_SAFE_INTEGER) || !isInt(s.seq, 0, Number.MAX_SAFE_INTEGER)) return null;

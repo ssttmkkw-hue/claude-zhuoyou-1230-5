@@ -272,8 +272,36 @@ scenes.groups.forEach((g, no) => test(`第 ${no + 1} 组九图：图元合法，
   });
 }));
 
-test('两组共十八幅场景，短名与编号各不相同', () => {
+test('三组共二十七幅场景，短名与编号各不相同', () => {
   const all = scenes.groups.flat();
-  assert.equal(all.length, 18);
-  for (const k of ['name', 'key']) assert.equal(new Set(all.map(s => s[k])).size, 18);
+  assert.equal(all.length, 27);
+  for (const k of ['name', 'key']) assert.equal(new Set(all.map(s => s[k])).size, 27);
+});
+
+test('练习自选目标：五种材料都造这一幅；拿回来再改；对局不许指定，坏目标不采用', () => {
+  let s = rules.newGame({ seed: 3, mode: 'solo', id: 1, goal: 6, first: 2 });
+  const go = a => { const r = rules.apply(s, { id: 1, seat: 0, seq: s.seq, ...a }); assert.ok(r.ok, r.error); s = r.state; assert.deepEqual(rules.restore(JSON.stringify(s)), s); };
+  for (let r = 0; r < 5; r++) assert.deepEqual(rules.targetsOf(s, r), [6]);
+  go({ type: 'edit', edit: { op: 'put', i: 0, x: 50, y: 50 } }); const work = s.draft; go({ type: 'seal' }); assert.equal(s.phase, 'reveal');
+  go({ type: 'redo' }); assert.deepEqual([s.phase, s.round, s.draft, s.history], ['build', 0, work, []]);
+  go({ type: 'edit', edit: { op: 'turn', i: 0, by: 90 } }); go({ type: 'undo' }); assert.deepEqual(s.draft, work); go({ type: 'seal' }); go({ type: 'next' }); assert.equal(rules.view(s, 0).target, 6); assert.equal(s.round, 1);
+  for (const goal of [9, -1, '6', 1.5]) assert.equal(rules.restore(JSON.stringify({ ...s, goal })), null);
+  const old = JSON.parse(JSON.stringify(s)); delete old.goal; assert.equal(rules.restore(JSON.stringify(old)).goal, null);
+  const v = rules.newGame({ seed: 3, mode: 'versus', id: 1, goal: 6 }); assert.equal(v.goal, null); assert.equal(rules.restore(JSON.stringify({ ...v, goal: 6 })), null);
+  let t = guess(guess(guess(seal(seal(seal(game(5)))), [null, 1, 2]), [1, null, 1]), [1, 1, null]); assert.equal(t.phase, 'reveal'); no(t, { type: 'redo' }, 'phase');
+});
+
+test('终局小结：与逐轮结果逐条相符，印章不计入上下盲区，只说真人那几席', () => {
+  require('../js/summary.js'); const { summary } = globalThis.JG;
+  /* 只需要 resultOf 用得到的字段。五轮全抽 0，甲依次用彩砖、长绳、棍石、积木、印章。 */
+  const s = { ...rules.newGame({ seed: 1, mode: 'versus', id: 1 }), bag: Array(27).fill(0), phase: 'end', round: 4 };
+  const mk = (mine, b, c) => ({ works: [], guesses: [[null, ...mine], [b, null, 0], [c, 0, null]] });
+  s.rounds = [mk([0, 0], 0, 0), mk([5, 0], 1, 0), mk([0, 1], 1, 1), mk([5, 0], 1, 0), mk([0, 0], 1, 1)];
+  const o = summary.of(s, 0);
+  assert.deepEqual([o.loved, o.lost, o.asked, o.right], [[0], [2, 4], 10, 7]);
+  assert.deepEqual(o.blind, [{ seat: 1, count: 3 }, { seat: 2, count: 1 }]);
+  assert.deepEqual(o.wrong.map(w => [w.round, w.of, w.tool, w.target, w.at, w.times]), [[1, 1, 2, 0, 5, 2], [3, 1, 4, 0, 5, 2], [2, 2, 4, 0, 1, 1]]);
+  s.rounds = Array(5).fill(mk([0, 0], 0, 0)); const all = summary.of(s, 0); assert.deepEqual([all.loved.length, all.lost, all.wrong, all.blind, all.right], [5, [], [], [], 10]);
+  const trio = { ...s, mode: 'trio' }; trio.rounds = Array(5).fill(mk([0, 0], 1, 1)); assert.deepEqual(summary.of(trio, 0).blind, []); assert.equal(summary.of(trio, 1).asked, 10);
+  assert.equal(summary.of({ ...s, phase: 'build', round: 2, rounds: s.rounds.slice(0, 3) }, 0).asked, 4);
 });
