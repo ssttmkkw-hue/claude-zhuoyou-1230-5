@@ -4,6 +4,7 @@
   const G = (root.JG = root.JG || {});
   const { rules, scenes, tools } = G;
   const LEN = 3;
+  const FOURTH = '2027-01-01';   // 从这天起第四组图也进同题；之前的日子照旧只用三组，已发出去的成绩才对得上
 
   function hash(text) {
     let h = 0x811c9dc5;
@@ -19,7 +20,7 @@
     return y >= 2020 && t.getMonth() === m - 1 && t.getDate() === d;
   }
   /* 开局参数。改动这里会让同一天的题目变样，已发出去的成绩就对不上了。 */
-  const setup = day => ({ day, mode: 'versus', level: 0, group: scenes.MIXED, len: LEN, seed: seedOf('坐标' + day), deck: scenes.deal(seedOf('图墙' + day)), first: seedOf('材料' + day) % tools.TOOLS.length });
+  const setup = day => ({ day, mode: 'versus', level: 0, group: scenes.MIXED, len: LEN, seed: seedOf('坐标' + day), deck: scenes.deal(seedOf('图墙' + day), day < FOURTH ? 3 : 4), first: seedOf('材料' + day) % tools.TOOLS.length });
   const name = day => { const [, m, d] = day.split('-').map(Number); return `${m} 月 ${d} 日`; };
 
   /* 发给朋友的成绩：每轮四个点，猜中两件里的几件、自己那件被几台电脑认出。不提图名和坐标。 */

@@ -59,7 +59,15 @@
     text(c, name, x + w + size * 0.3, y, { size, max: max - w - size * 0.3 });
   }
 
-  /* o：{ tool, data, wall, target, maker, lines: [{ hit, text }] }。answer 为假时，答案与谁猜了什么都不会画上去。 */
+  /* 二维码：每格取整数像素，边缘才不糊；四格白边算在白底里。cx 是中线，连同下面一行字占满高 h。 */
+  function mark(c, code, cx, y, h) {
+    const n = code.length + 8, u = Math.floor((h - 40) / n), size = u * n, x = Math.round(cx - size / 2);
+    c.fillStyle = '#fff'; c.fillRect(x, y, size, size); c.fillStyle = '#000';
+    code.forEach((row, r) => row.forEach((on, k) => { if (on) c.fillRect(x + (k + 4) * u, y + (r + 4) * u, u, u); }));
+    text(c, '扫一扫，猜完当场揭晓', cx, y + size + 26, { size: 30, align: 'center', color: SOFT });
+  }
+
+  /* o：{ tool, data, wall, target, maker, lines: [{ hit, text }], link }。link 有值时谜面上印二维码。answer 为假时，答案与谁猜了什么都不会画上去。 */
   function paint(o, answer) {
     const canvas = document.createElement('canvas'), c = canvas.getContext('2d'), tool = TOOLS[o.tool].name;
     canvas.width = W; canvas.height = H;
@@ -84,14 +92,16 @@
       return canvas;
     }
     const s = 440, cell = 226, gap = 36, x0 = (W - cell * 3 - gap * 2) / 2;
-    piece(c, o.tool, o.data, (W - s) / 2, 136, s);
+    const code = o.link && G.qr.make(o.link);
+    piece(c, o.tool, o.data, code ? PAD : (W - s) / 2, 136, s);
+    if (code) mark(c, code, (s + W) / 2, 136, s);
     text(c, `这件${tool}作品，造的是哪幅景？`, W / 2, 634, { size: 46, face: SERIF, bold: true, align: 'center' });
     o.wall.forEach((v, i) => {
       const x = x0 + i % 3 * (cell + gap), y = 690 + Math.floor(i / 3) * (cell + 50);
       shapes(c, G.scenes.shapes(v), x, y, cell, SHEET);
       tag(c, G.rules.coord(i), v.name, x, y + cell + 24, 27, cell);
     });
-    text(c, '回一个坐标就行', W / 2, 1560, { size: 32, align: 'center', color: SOFT });
+    text(c, code ? '扫码猜，或者回一个坐标' : '回一个坐标就行', W / 2, 1560, { size: 32, align: 'center', color: SOFT });
     return canvas;
   }
   G.card = { W, H, paint };

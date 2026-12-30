@@ -17,7 +17,7 @@ const start = (seed, level = 0, mode = 'versus', group = 0, deck = null) => rule
 const ALL = walls.flat();
 function dice(seed) { let st = seed; return () => { const r = rng.next(st); st = r.state; return r.value; }; }
 
-test('三组共一百三十五个场景材料组合：两种草案都合法且不同，至少一种能唯一命中', () => {
+test('四组共一百八十个场景材料组合：两种草案都合法且不同，至少一种能唯一命中', () => {
   let n = 0;
   walls.forEach(wall => T5.forEach(t => wall.forEach((s, i) => {
     n++;
@@ -26,7 +26,7 @@ test('三组共一百三十五个场景材料组合：两种草案都合法且�
     two.forEach(d => assert.ok(TOOLS[t].sealed(d), s.name + TOOLS[t].name));
     assert.ok(two.some(d => { const r = ai.rank(t, d, wall); return r[0].at === i && r[0].score - r[1].score > 0.01; }), s.name + TOOLS[t].name + ' 无法唯一命中');
   })));
-  assert.equal(n, 135);
+  assert.equal(n, 180);
 });
 
 test('相似度在 0–1 之间，九区得分之和等于相似度', () => {
@@ -137,11 +137,11 @@ test('真人不能整件上交，电脑席不能逐步编辑，非法作品被�
   delete old.group; assert.equal(rules.restore(JSON.stringify(old)).group, 0);
   assert.equal(rules.GROUPS, walls.length + 1); assert.deepEqual(scenes.CODES.map(g => scenes.wallOf(g, null)), walls); assert.equal(rules.SCENES, ALL.length);
   assert.equal(rules.restore(JSON.stringify(start(4, 0, 'versus', 1))).group, 1); assert.equal(rules.view(start(4, 0, 'versus', 1), 0).group, 1); assert.equal(rules.restore(JSON.stringify(start(4, 0, 'versus', 3))).group, 3);
-  for (const group of [2, 4, -1, '1', null]) assert.equal(rules.restore(JSON.stringify({ ...start(4), group })), null);
+  for (const group of [2, 5, -1, '1', null]) assert.equal(rules.restore(JSON.stringify({ ...start(4), group })), null);
 });
 
 test('一人对两台电脑：整局可复现，每个猜测都能用 explain 复述，认真玩有机会赢', () => {
-  for (const group of [0, 1, 3, 2]) for (const level of [0, 1]) {
+  for (const group of [0, 1, 3, 4, 2]) for (const level of [0, 1]) {
     const roll = dice(2026); let win = 0, sum = [0, 0, 0]; const games = 60;
     for (let seed = 1; seed <= games; seed++) {
       const deck = group === 2 ? scenes.deal(seed) : null, wall = scenes.wallOf(group, deck);
@@ -164,7 +164,7 @@ test('一人对两台电脑：整局可复现，每个猜测都能用 explain �
       const t = rules.totals(s); t.forEach((v, i) => { sum[i] += v; }); if (t[0] === Math.max(...t)) win++;
       if (seed === 1) { let again = start(1, level, 'versus', group, deck); again = bots(human(again, s.rounds[0].works[0])); assert.deepEqual(again.rounds[0].works, s.rounds[0].works); }
     }
-    console.log(`${['第一组', '第二组', '混编', '第三组'][group]}${ai.LEVELS[level]}：平均分 ${sum.map(v => (v / games).toFixed(1)).join(' / ')}，真人夺冠或并列 ${(win / games * 100).toFixed(0)}%`);
+    console.log(`${['第一组', '第二组', '混编', '第三组', '第四组'][group]}${ai.LEVELS[level]}：平均分 ${sum.map(v => (v / games).toFixed(1)).join(' / ')}，真人夺冠或并列 ${(win / games * 100).toFixed(0)}%`);
     if (!level) assert.ok(win / games > 0.35);
   }
 });
@@ -176,20 +176,22 @@ test('两人加一台电脑：只有丙席由电脑坐', () => {
   s = bots(s); assert.deepEqual([s.phase, s.seat], ['guess', 0]);
 });
 
-test('混编发图：九幅不重复，每组三幅，必有一对题材相近，避开分不清的搭配，同种子可复现', () => {
+test('混编发图：九幅不重复，一组三幅其余各两幅，必有一对题材相近，避开分不清的搭配，同种子可复现', () => {
   const seen = Array(ALL.length).fill(0), kinds = new Set();
   for (let seed = 0; seed < 3000; seed++) {
     const d = scenes.deal(seed * 7919);
-    assert.equal(d.length, 9); assert.equal(new Set(d).size, 9); assert.ok([0, 1, 2].every(g => d.filter(i => Math.floor(i / 9) === g).length === 3));
+    assert.equal(d.length, 9); assert.equal(new Set(d).size, 9); assert.deepEqual([0, 1, 2, 3].map(g => d.filter(i => Math.floor(i / 9) === g).length).sort(), [2, 2, 2, 3]);
     assert.ok(scenes.TWINS.some(p => p.every(i => d.includes(i)))); assert.ok(!scenes.CLASH.some(p => p.every(i => d.includes(i))));
     assert.deepEqual(scenes.deal(seed * 7919), d); d.forEach(i => seen[i]++); kinds.add(d.slice().sort((a, b) => a - b).join());
   }
   console.log(`三千局混编：${kinds.size} 种图墙，每幅出现 ${Math.min(...seen)}–${Math.max(...seen)} 次`);
-  assert.ok(kinds.size > 2000); assert.ok(Math.min(...seen) > 600);
+  assert.ok(kinds.size > 2000); assert.ok(Math.min(...seen) > 450);
+  /* 只用前三组的老发法还在，每组三幅。 */
+  for (let seed = 0; seed < 300; seed++) assert.deepEqual([0, 1, 2, 3].map(g => scenes.deal(seed, 3).filter(i => Math.floor(i / 9) === g).length), [3, 3, 3, 0]);
   const d = scenes.deal(5); assert.equal(scenes.wallOf(2, d), scenes.wallOf(2, d.slice())); assert.deepEqual(scenes.wallOf(2, d), d.map(i => ALL[i])); assert.equal(scenes.wallOf(1, null), walls[1]);
 });
 
-test('混编必可辨：每幅每种材料都有一份草案胜过其余二十六幅，例外只有列明的搭配', () => {
+test('混编必可辨：每幅每种材料都有一份草案胜过其余三十五幅，例外只有列明的搭配', () => {
   /* 草案对其余各幅都占优，那么随便抽哪九幅同墙都占优。印章按墙现挑，只会更好。 */
   let n = 0; const need = new Set();
   T5.forEach(t => ALL.forEach((s, i) => {
@@ -197,7 +199,7 @@ test('混编必可辨：每幅每种材料都有一份草案胜过其余二十�
     const lose = list.map(d => { const r = ai.rank(t, d, ALL), own = r.find(o => o.at === i).score; return r.filter(o => o.at !== i && own - o.score <= 0.01).map(o => o.at); });
     n++; lose.sort((a, b) => a.length - b.length)[0].forEach(j => need.add([i, j].sort((a, b) => a - b).join()));
   }));
-  assert.equal(n, 135); assert.deepEqual([...need], scenes.CLASH.map(p => p.join()));
+  assert.equal(n, 180); assert.deepEqual([...need], scenes.CLASH.map(p => p.join()));
 });
 
 test('混编对局：换墙后印章重挑，存档带着图墙，坏图墙不采用', () => {

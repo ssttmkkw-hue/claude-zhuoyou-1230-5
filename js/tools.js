@@ -92,6 +92,8 @@
         }
         if (!it) return bad('input');
         if (a.op === 'take') return { data: swapIn(d, a.i, null) };
+        /* 已放下的木棍长短互换，中心与角度不变，伸出台外的推回来。 */
+        if (a.op === 'size') return kind.short ? { data: swapIn(d, a.i, settle(kind, it.x, it.y, it.r, it.s ? 0 : 1)) } : bad('input');
         if (a.op === 'turn') {
           /* 带 to 是一次转到位（拖圆钮），带 by 是按钮一格一格转。 */
           if (a.to !== undefined) return isInt(a.to, 0, kind.turn || 1) && a.to % STEP === 0 ? { data: swapIn(d, a.i, settle(kind, it.x, it.y, a.to, it.s)) } : bad('input');

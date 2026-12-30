@@ -86,8 +86,8 @@ async function main() {
     const IDEALS = [['222515000', '222333300', '111133141', '000050131', '111111222', '333313343', '114111500', '444111313', '444434252'],
       ['000013414', '000010111', '111111000', '141313303', '311333222', '444131343', '444111300', '441222222', '322322033'], null];
     require('../js/rng.js'); require('../js/tools.js'); require('../js/rules.js'); require('../js/scenes.js'); require('../js/stamps.js'); require('../js/features.js'); require('../js/drafts.js');
-    { const G = globalThis.JG, w = G.scenes.wallOf(3, null); IDEALS[2] = w.map(s => G.drafts.of(s, 0, w)[0].join('')); }
-    const NAMES = [['桥下落日', '沙丘驼影'], ['雪夜小屋', '竹坞人家'], null, ['檐下灯笼', '鲸游晴海']];
+    { const G = globalThis.JG, plan = g => { const w = G.scenes.wallOf(g, null); return w.map(s => G.drafts.of(s, 0, w)[0].join('')); }; IDEALS[2] = plan(3); IDEALS[3] = plan(4); }
+    const NAMES = [['桥下落日', '沙丘驼影'], ['雪夜小屋', '竹坞人家'], null, ['檐下灯笼', '鲸游晴海'], ['屋脊花猫', '水乡白鹭']];
     /* 首页的选项在弹层里：打开、点选、核对说明、收起。 */
     const option = async (key, v, note, name) => { await tap('[data-act=options]'); await tap(`[data-${key}="${v}"]`); assert.equal(await js(`document.querySelector('[data-${key}="${v}"]').getAttribute('aria-pressed')`), 'true'); if (note) assert.match(await text('.levelnote'), note); if (name) { await layout(name); await shot('options-' + key); } await tap('#options [data-close]'); };
     const text = sel => js(`document.querySelector(${JSON.stringify(sel)}).textContent`);
@@ -110,7 +110,7 @@ async function main() {
     const twice = async sel => { const p = await at(sel); for (let k = 0; k < 3; k++) { await touch('touchStart', p); await touch('touchEnd'); } await sleep(450); };
     /* 用界面搭一件合法作品。 */
     const build = async (tool, target, brief) => {   // brief：棍石与积木只放一件，超时后放下一件就会自动封存
-      const now = await saved(), IDEAL = now.deck ? now.deck.map(i => IDEALS.flat()[i]) : IDEALS[[0, 1, 3].indexOf(now.group)];
+      const now = await saved(), IDEAL = now.deck ? now.deck.map(i => IDEALS.flat()[i]) : IDEALS[[0, 1, 3, 4].indexOf(now.group)];
       if (tool === 0) for (let i = 0; i < 9; i++) { const c = IDEAL[target][i]; if (await js(`document.querySelector('[data-tray="${c}"]').getAttribute('aria-pressed')!=='true'`)) await tap(`[data-tray="${c}"]`); await tap(`[data-cell="${i}"]`); }
       if (tool === 1) for (const p of [[12, 74], [24, 44], [76, 44], [88, 74]]) await tapAt(...p);
       if (tool === 2) { await tap('[data-tray="0"]'); await tapAt(50, 60); if (brief) return; await tap('[data-tray="4"]'); await tapAt(20, 20); }
@@ -240,7 +240,11 @@ async function main() {
       /* 短棍：点放、拖放都是短的，换石子再换回来不变；长短合计四根；转动、移动、撤销都保住长短。 */
       { const keep = await draft(); await tap('[data-tray="8"]'); await tapAt(80, 20); let e = await draft(); assert.equal(e[1].s, 1); near([e[1].x, e[1].y], [80, 20]); assert.equal(e[0].s, undefined); assert.match(await text('[data-tray="8"]'), /剩 2/); assert.match(await text('[data-tray="0"]'), /剩 2/); assert.equal(await js(`document.querySelector('[data-tray="8"]').getAttribute('aria-pressed')`), 'true');
         await tap('[data-ed=quarter]'); await pull([80, 20], [86, 30]); e = await draft(); assert.deepEqual([e[1].s, e[1].r], [1, 90]); near([e[1].x, e[1].y], [86, 30]); await pull('[data-tray="0"]', [20, 60]); e = await draft(); assert.equal(e[2].s, undefined); await pull('[data-tray="8"]', [80, 60]); e = await draft(); assert.equal(e[3].s, 1); await shot('stick-short');
-        await tap('[data-tray="8"]'); assert.match(await text('#toast'), /四根木棍都用上了/); await layout('短棍', true); for (let k = 0; k < 5; k++) await tap('[data-ed=undo]'); assert.deepEqual(await draft(), keep); }
+        await tap('[data-tray="8"]'); assert.match(await text('#toast'), /四根木棍都用上了/); await layout('短棍', true);
+        /* 放下后改长短：中心与角度不变，按钮上的字跟着换，接着放的也用新的长短。 */
+        assert.equal(await text('[data-ed=size]'), '改长'); await tap('[data-ed=size]'); let f = await draft(); assert.deepEqual(f[3], { x: e[3].x, y: e[3].y, r: e[3].r }); assert.equal(await text('[data-ed=size]'), '改短'); assert.equal(await js(`document.querySelector('[data-tray="0"]').getAttribute('aria-pressed')`), 'true');
+        await tapAt(86, 30); assert.equal(await text('[data-ed=size]'), '改长'); await tap('[data-ed=size]'); f = await draft(); assert.deepEqual([f[1].s, f[1].r], [undefined, 90]); await tap('[data-ed=size]'); assert.deepEqual((await draft())[1].s, 1); await tapAt(40, 85); assert.equal(await js(`document.querySelector('[data-ed=size]').disabled`), true);
+        for (let k = 0; k < 8; k++) await tap('[data-ed=undo]'); assert.deepEqual(await draft(), keep); }
       await seal(); await twice('[data-act=next]'); done('棍石：点放、拖放、选中、旋转、收回、长短棍，拖出台外不落子');
 
       await layout('积木台', true); await build(3); await tap('[data-tray="3"]'); await tapAt(75, 25); await tap('[data-tray="4"]'); await tapAt(20, 85);
@@ -318,7 +322,7 @@ async function main() {
 
       /* 第二组图：首页选组、分组翻看、偏好记忆，走完一轮后刷新，再换组重开。 */
       await tap('[data-act=home]'); await sleep(450); await option('choice', 1, null, '选第二组'); await shot('home2'); await tap('[data-act=wall]'); await layout('分组图墙'); await shot('wall2');
-      for (const g of [0, 1, 3]) { await tap(`[data-group="${g}"]`); assert.deepEqual(await js(`[...document.querySelectorAll('#wall .card')].filter((_,i)=>i%8===0).map(c=>c.querySelector('.cap').lastChild.textContent)`), NAMES[g]); }
+      for (const g of [0, 1, 3, 4]) { await tap(`[data-group="${g}"]`); assert.deepEqual(await js(`[...document.querySelectorAll('#wall .card')].filter((_,i)=>i%8===0).map(c=>c.querySelector('.cap').lastChild.textContent)`), NAMES[g]); }
       await tap('[data-wall=close]'); await load(); await sleep(400); assert.match(await text('.options'), /第二组图/);
       await tap('[data-act=versus]'); await tap('[data-yes]'); await sleep(450); assert.equal((await saved()).group, 1);
       await tap('[data-act=wall]'); assert.match(await text('#wall h2'), /第二组/); assert.equal(await js(`document.querySelectorAll('[data-group]').length`), 0); assert.match(await text('#wall .card'), /雪夜小屋/); await tap('[data-wall=close]');
@@ -338,6 +342,9 @@ async function main() {
         assert.equal((await saved()).phase, 'end'); await layout('同图五件'); await shot('works-aim'); assert.equal(await js(`[...document.querySelectorAll('.works small')].filter(e=>/^乙认[出错]，丙认[出错]$/.test(e.textContent)).length`), 5);
         await tap('[data-act=again]'); await sleep(450); s = await saved(); assert.deepEqual([s.goal, s.group, s.first, s.phase], [4, 1, 4, 'build']); assert.equal(await js(`localStorage.getItem('jiuge-zaojing:session')`), kept3); }
       done(`第三组图：两轮分数 ${g3.mark.join('、')}；自选目标练五件，拿回再改，不动对局`);
+      /* 第四组图：走两轮。 */
+      await tap('[data-act=home]'); await sleep(450); await option('choice', 4); await tap('[data-act=options]'); await layout('开局选项五组'); await shot('options5'); await tap('#options [data-close]'); await layout('第四组首页', w === 320); await shot('home4'); await tap('[data-act=versus]'); if (await js(`document.getElementById('ask').open`)) await tap('[data-yes]'); await sleep(450); assert.equal((await saved()).group, 4);
+      await tap('[data-act=wall]'); assert.match(await text('#wall h2'), /第四组/); await layout('第四组图墙'); await shot('wall4'); await tap('[data-wall=close]'); const g4 = await versus(2); assert.equal((await saved()).group, 4); done(`第四组图：两轮分数 ${g4.mark.join('、')}`);
     }
 
     /* 宽屏：图墙、原景、编辑台并排，猜图与揭晓并排；拉窄再拉宽不丢手上的活。 */
@@ -410,7 +417,10 @@ async function main() {
       const visit = async (hash, wait = 450) => { await send('Page.navigate', { url: 'about:blank' }); await sleep(60); await send('Page.navigate', { url: url + hash }); await sleep(350 + wait); await stub(); };
       await stub(); await solo(2); await tap('[data-tray="8"]'); await tapAt(30, 30); await tap('[data-tray="0"]'); await tapAt(60, 60); await tap('[data-tray="4"]'); await tapAt(80, 20); const s = await saved(), goal = s.bag[0]; await seal();
       await tap('[data-card]'); await layout('给朋友猜'); await shot('share'); await tap('[data-link]'); await sleep(60); assert.equal(await text('[data-link]'), '已复制'); const said = await copied(); assert.match(said, /^我用棍石造了一幅景/); const code = said.match(/#p=[\w-]+$/)[0]; assert.ok(said.includes(url + '#p='));
-      await tap('[data-face="1"]'); assert.equal(await js(`document.querySelectorAll('[data-link]').length`), 0);
+      /* 图上的二维码逐格取色，与这条链接该有的方阵一致；揭晓那张没有。 */
+      const codeOn = () => js(`(async()=>{const i=document.querySelector('#card img');await i.decode();const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const g=c.getContext('2d');g.drawImage(i,0,0);const m=JG.qr.make(${JSON.stringify(url + code)}),n=m.length+8,u=Math.floor(400/n),x=Math.round(760-u*n/2),d=g.getImageData(0,0,c.width,c.height).data,at=(a,b)=>d[(b*c.width+a)*4]<128;return m.every((r,y)=>r.every((v,k)=>at(x+(k+4)*u+(u>>1),136+(y+4)*u+(u>>1))===v))})()`);
+      assert.equal(await codeOn(), true); assert.match(await js(`document.querySelector('#card img').alt`), /带二维码/); if (SHOTS) { fs.writeFileSync(path.join(SHOTS, `qr-${w}.png`), Buffer.from((await js(`document.querySelector('#card img').src`)).split(',')[1], 'base64')); fs.writeFileSync(path.join(SHOTS, `qr-${w}.txt`), url + code); }
+      await tap('[data-face="1"]'); assert.equal(await js(`document.querySelectorAll('[data-link]').length`), 0); assert.equal(await codeOn(), false);
       /* 没有剪贴板时摊开来给人抄。 */
       await tap('[data-face="0"]'); await js(`Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined})`); await tap('[data-link]'); await sleep(60); assert.equal(await js(`document.querySelector('.copy').value`), said); await layout('手工复制'); await shot('copy'); await tap('[data-yes]');
       const before = await js(`JSON.stringify(localStorage)`), name = globalThis.JG.scenes.wallOf(0, null)[goal].name;
@@ -453,7 +463,7 @@ async function main() {
     await js(`document.querySelector('[data-tray="0"]').focus()`); await key('Enter', 13); await js(`document.querySelector('.canvas').focus()`); await key('Enter', 13); await key('ArrowLeft', 37);
     assert.deepEqual((await draft())[0], { x: 46, y: 50, r: 0 }); done('纯键盘可操作彩砖、长绳、棍石');
     /* 混编每局换墙；重玩与换坐标保留这面墙；离开页面先遮屏；另一个标签页改了存档就让位。 */
-    await tap('[data-act=home]'); await sleep(450); await option('choice', 2, /混编从三组/); const seen = new Set();
+    await tap('[data-act=home]'); await sleep(450); await option('choice', 2, /混编从四组/); const seen = new Set();
     for (let i = 0; i < 3; i++) { await tap('[data-act=duo]'); if (await js(`document.getElementById('ask').open`)) await tap('[data-yes]'); await sleep(450); const m = await saved(); assert.equal(m.group, 2); assert.equal(m.deck.length, 9); seen.add(m.deck.join()); await tap('[data-act=home]'); await sleep(450); }
     assert.ok(seen.size > 1);
     await tap('[data-act=versus]'); await tap('[data-yes]'); await sleep(450); await tap('[data-act=wall]'); assert.match(await text('#wall h2'), /混编/); await layout('混编图墙'); await shot('mix-wall'); await tap('[data-wall=close]');

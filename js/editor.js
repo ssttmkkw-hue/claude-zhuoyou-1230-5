@@ -51,7 +51,7 @@
     } else if (loose()) {
       const stick = k === 'stick', groups = stick ? [0, SHORT, 4] : T().kinds.map((_, i) => i), form = i => (i === SHORT ? T().kinds[0].short : T().kinds[i]);
       ctx.el.innerHTML = `${canvas('回车放下零件，空格换选零件，方向键移动')}
-        <div class="palette ${stick ? 'three' : 'six'}" role="group" aria-label="${T().name}">${groups.map(i => tray(i, icon(form(i)) + (stick ? `<span>${form(i).name}<small></small></span>` : ''), form(i).name)).join('')}</div>
+        <div class="palette ${stick ? 'three sticks' : 'six'}" role="group" aria-label="${T().name}">${groups.map(i => tray(i, icon(form(i)) + (stick ? `<span>${form(i).name}<small></small></span>` : ''), form(i).name)).join('')}${stick ? btn('size', '改短') : ''}</div>
         <div class="row hexa tools">${btn('left', '左转', '向左转 15 度')}${btn('right', '右转', '向右转 15 度')}${btn('quarter', '90°', '转 90 度')}${btn('take', '收回')}${undo}</div>`;
     } else {
       ctx.el.innerHTML = `<div class="slots"></div>
@@ -94,6 +94,7 @@
           else e.classList.toggle('used', !!d[g]);
         });
         $('[data-ed="take"]').disabled = !on;
+        if (k === 'stick') { const b = $('[data-ed="size"]'), long = !(on && on.s); b.disabled = !on || sel > 3; b.textContent = long ? '改短' : '改长'; b.setAttribute('aria-label', `把选中的木棍${b.textContent}`); }
         $('[data-ed="quarter"]').disabled = !on || T().kinds[sel].turn < 180;
         $('[data-ed="left"]').disabled = $('[data-ed="right"]').disabled = !on || !T().kinds[sel].turn;
       }
@@ -174,7 +175,7 @@
     if (T().key === 'cord') sel = { i: id, p: null };
     else if (T().key === 'stick') {
       const base = id % SHORT, free = d.findIndex((it, i) => i >= base && i < base + 4 && !it);
-      if (free < 0) { ctx.toast(base ? '石子用完了，点台面上的来移动' : '四根木棍都用上了，收回一根再换长短'); return false; }
+      if (free < 0) { ctx.toast(base ? '石子用完了，点台面上的来移动' : '四根木棍都用上了，选中一根可以改长短'); return false; }
       sel = free; armed = true; if (!base) short = id === SHORT;
     } else if (T().key === 'brick') sel = sel === id ? null : id;
     else sel = id;
@@ -226,6 +227,7 @@
     else if (ed === 'clear') { if (!send({ op: 'clear' })) ctx.toast('已清空，可以撤销'); }
     else if (ed === 'erase') { sel = sel === 'erase' ? null : 'erase'; patch(); }
     else if (ed === 'take') { if (T().key === 'cord') sel.p = null; send({ op: 'take', i: T().key === 'cord' ? sel.i : sel }); }
+    else if (ed === 'size') { short = !ctx.draft()[sel].s; send({ op: 'size', i: sel }); }   // 接着放的木棍也跟着用这个长短
     else if (ed) send({ op: 'turn', i: sel, by: { left: -STEP, right: STEP, quarter: 90 }[ed] });
     return true;
   }
