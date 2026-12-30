@@ -15,6 +15,10 @@
   const PLAYERS = { solo: 1, versus: 3, duo: 3, trio: 3 };
   const HUMANS = { solo: 1, versus: 1, duo: 2, trio: 3 };
   const LEVELS = 2;           // 电脑的眼力档位
+  const LIMITS = [0, 60, 120, 180];   // 多人同机每件造景限时几秒，0 是不限。裁判只记约定，计时归界面
+  /* 合作时拿一、二、三颗星要猜中几次，按轮数和眼力分。来自各种人数各六十局的模拟：
+     猜对六成的人约一半能拿到一颗，七成五的人常拿两颗，九成的人才常拿三颗。三人同机没有电脑，一律按粗看算。 */
+  const GOALS = { 5: [[19, 22, 25], [22, 25, 27]], 3: [[11, 13, 15], [13, 15, 17]] };
 
   const GROUPS = 4, MIXED = 2, SCENES = 27;   // 图墙代号：0、1、3 是三组固定的图，2 是混编，另记九幅图的编号 deck
 
@@ -41,10 +45,10 @@
   const freshRound = () => ({ works: [], guesses: [] });
   const noPicks = s => Array(players(s)).fill(null);
 
-  function newGame({ seed, mode, id, level = 0, group = 0, deck = null, len = ROUNDS, first = 0, goal = null }) {
+  function newGame({ seed, mode, id, level = 0, group = 0, deck = null, len = ROUNDS, first = 0, goal = null, coop = false, limit = 0 }) {
     seed = seed >>> 0;
     const bag = makeBag(seed);
-    const s = { v: VERSION, id, mode, level, group, deck: group === MIXED ? deck : null, len, first, goal: mode === 'solo' ? goal : null, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
+    const s = { v: VERSION, id, mode, level, group, deck: group === MIXED ? deck : null, len, first, goal: mode === 'solo' ? goal : null, coop: mode !== 'solo' && !!coop, limit: HUMANS[mode] > 1 ? limit : 0, seed, rng: bag.rng, bag: bag.tokens, round: 0, phase: 'build', seat: 0, seq: 0, history: [], rounds: [freshRound()] };
     s.draft = TOOLS[toolOf(0, 0, first)].empty();
     s.picks = noPicks(s);
     return s;
@@ -125,6 +129,12 @@
     for (let r = 0; r < settled(s); r++) resultOf(s, r).total.forEach((v, i) => { sum[i] += v; });
     return sum;
   }
+  /* 合作的总账：全队猜中几次、满分几次、三档目标、已拿几颗星、离下一颗差几次。一条命中只算一次，正好是各席得分之和的一半。 */
+  function team(s) {
+    const hits = totals(s).reduce((a, b) => a + b, 0) / 2, n = players(s), goals = GOALS[s.len][HUMANS[s.mode] === n ? 0 : s.level];
+    const stars = goals.filter(g => hits >= g).length;
+    return { hits, full: s.len * n * (n - 1), goals, stars, need: stars < goals.length ? goals[stars] - hits : 0 };
+  }
   /* 同分并列，名次相同。 */
   const ranking = sums => sums.map((score, seat) => ({ seat, score, rank: 1 + sums.filter(v => v > score).length })).sort((a, b) => a.rank - b.rank || a.seat - b.seat);
 
@@ -153,6 +163,8 @@
       if (!LENGTHS.includes(s.len) || !isInt(s.first, 0, TOOLS.length)) return null;
       if (s.deck === undefined) s.deck = null;   // 第 5 轮以前没有混编
       if (s.goal === undefined) s.goal = null;   // 第 6 轮以前不能自选目标
+      if (s.coop === undefined) { s.coop = false; s.limit = 0; }   // 第 8 轮以前没有合作与限时
+      if (typeof s.coop !== 'boolean' || (s.coop && s.mode === 'solo') || !LIMITS.includes(s.limit) || (s.limit && HUMANS[s.mode] < 2)) return null;
       if (s.goal !== null && !(s.mode === 'solo' && isInt(s.goal, 0, CELLS))) return null;
       if (s.group === MIXED ? !(Array.isArray(s.deck) && s.deck.length === CELLS && s.deck.every(i => isInt(i, 0, SCENES)) && new Set(s.deck).size === CELLS) : s.deck !== null) return null;
       if (!isInt(s.level, 0, LEVELS) || !isInt(s.group, 0, GROUPS)) return null;
@@ -183,5 +195,5 @@
     }
   }
 
-  G.rules = { GROUPS, SCENES, CELLS, COPIES, ROUNDS, LENGTHS, HUMANS, SEATS, coord, makeBag, newGame, players, isBot, botTurn, lotOf, toolOf, targetsOf, apply, scoreRound, resultOf, totals, ranking, view, restore };
+  G.rules = { GROUPS, SCENES, CELLS, COPIES, ROUNDS, LENGTHS, LIMITS, GOALS, HUMANS, SEATS, coord, makeBag, newGame, players, isBot, botTurn, lotOf, toolOf, targetsOf, apply, scoreRound, resultOf, totals, team, ranking, view, restore };
 })(globalThis);

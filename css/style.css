@@ -218,3 +218,14 @@ dialog > * + * { margin-top: 10px; }
   .unveil .result figure:nth-child(2) { animation: turn .35s calc(var(--d) + .3s) backwards; } .unveil .result .edges { animation: rise .3s calc(var(--d) + .5s) backwards; }
   .unveil .score tbody, .unveil .cheer { animation: rise .35s 1.7s backwards; }
 }
+
+/* 作品卡片、合作进度、造景限时 */
+.result .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .result .head .btn { flex: none; padding: 0 10px; font-size: 14px; }
+#card img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 262px); margin-inline: auto; border-radius: 6px; -webkit-touch-callout: default; }
+.team { display: grid; gap: 6px; padding: 10px 14px; background: var(--sheet); border-radius: 6px; } .team p { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.team strong { margin-left: auto; font: 700 34px/1.1 var(--serif); } .team strong small { font: 400 16px var(--sans); color: var(--soft); } .team .note { display: block; }
+.gauge { position: relative; height: 12px; margin-bottom: 32px; border-radius: 6px; background: var(--press); } .gauge b { display: block; height: 100%; border-radius: 6px; background: var(--ink); }
+.gauge i { position: absolute; top: 0; width: 2px; height: 14px; margin-left: -1px; background: var(--ink); font-style: normal; display: flex; flex-direction: column; align-items: center; padding-top: 14px; line-height: 1; white-space: nowrap; font-size: 15px; color: var(--soft); } .gauge i.got { color: var(--ink); } .gauge small { font-size: 12px; margin-top: 2px; }
+.clock { display: block; text-align: center; font: 600 14px/1.3 var(--sans); font-variant-numeric: tabular-nums; color: var(--soft); } .clock.late { color: #a03c1f; text-decoration: underline; text-underline-offset: 3px; }
+.level.flat { grid-template-columns: 5.6em 1fr; align-items: center; }
+@media (prefers-reduced-motion: no-preference) { .unveil .team { animation: rise .35s 1.7s backwards; } }

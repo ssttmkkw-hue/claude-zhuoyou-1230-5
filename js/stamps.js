@@ -32,5 +32,5 @@
     [star(44, 54, 34), star(82, 20, 13), star(84, 82, 9)],
     [line(K, 5, 50, 4, 50, 16), rect(K, 34, 16, 32, 8), poly(O, ...arc(50, 48, 34, 27, 0, 360, 28)), line(W, 3, 36, 28, 32, 48, 36, 68), line(W, 3, 64, 28, 68, 48, 64, 68), rect(K, 34, 72, 32, 8), ...[42, 50, 58].map(x => line(O, 4, x, 82, x, 95))]
   ];
-  G.stamps = { svg: i => draw(ART[i], 'glyph'), count: ART.length };
+  G.stamps = { svg: i => draw(ART[i], 'glyph'), shapes: i => ART[i], count: ART.length };
 })(globalThis);

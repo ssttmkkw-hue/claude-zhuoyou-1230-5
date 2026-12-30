@@ -41,13 +41,14 @@ test('手抖也认得：零件与绳点各偏移最多 7，一视同仁的比对
   for (const wall of walls) for (const t of [1, 2, 3]) {
     const r = dice(9), off = () => (r() - 0.5) * 14;
     let ok = 0, n = 0;
-    wall.forEach((s, i) => drafts.of(s, t, wall).forEach(d => { for (let k = 0; k < 40; k++) {
+    wall.forEach((s, i) => drafts.of(s, t, wall).forEach(d => { const was = ok; for (let k = 0; k < 40; k++) {
       const moved = d.reduce((w, it, a) => {
         if (t === 1) return it.reduce((v, p, q) => TOOLS[1].edit(v, { op: 'put', i: a, p: q, x: p[0] + off(), y: p[1] + off() }).data || v, w);
         return it ? TOOLS[t].edit(w, { op: 'put', i: a, x: it.x + off(), y: it.y + off() }).data || w : w;
       }, d);
       n++; if (top(t, moved, undefined, wall) === i) ok++;
-    } }));
+    }
+    assert.ok(ok - was >= 24, `${s.name}${TOOLS[t].name} 有一份草案经不起手抖，只认出 ${ok - was}/40`); }));
     console.log(`第 ${walls.indexOf(wall) + 1} 组${TOOLS[t].name} 抖动后 ${ok}/${n}`);
     assert.ok(ok / n >= 0.85);
   }

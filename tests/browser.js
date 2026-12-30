@@ -1,5 +1,5 @@
 /* 真实浏览器自测，无第三方依赖：node tests/browser.js [截图目录]
-   可用 CHROME 指定浏览器路径。ONLY=320 只跑一档视口加末段，ONLY=wide 只跑宽屏加末段，ONLY=其他 只跑末段。页面挂在 /sub/game/ 下，模拟 GitHub Pages 项目子路径。 */
+   可用 CHROME 指定浏览器路径。ONLY=320 只跑一档视口加末段，ONLY=wide 只跑宽屏加末段，ONLY=team 只跑合作、限时与卡片加末段，ONLY=其他 只跑末段。页面挂在 /sub/game/ 下，模拟 GitHub Pages 项目子路径。 */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const { spawn } = require('child_process');
@@ -38,7 +38,7 @@ async function main() {
       if (d.id) { const w = wait.get(d.id); wait.delete(d.id); d.error ? w[1](new Error(d.error.message)) : w[0](d.result); }
       if (d.method === 'Runtime.exceptionThrown') problems.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
       if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') problems.push(d.params.entry.text);
-      if (d.method === 'Network.requestWillBeSent' && !d.params.request.url.startsWith(url)) external.push(d.params.request.url);
+      if (d.method === 'Network.requestWillBeSent' && !/^(data|blob):/.test(d.params.request.url) && !d.params.request.url.startsWith(url)) external.push(d.params.request.url);
     };
     /* 浏览器中途没了就立刻报错，不要一直等下去。 */
     let gone = null;
@@ -356,8 +356,47 @@ async function main() {
       await js(`dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))`); assert.equal(await leak() + await js(`document.querySelectorAll('.sidewall').length`), 0); await size(600, h); await size(w, h); await sleep(100); assert.equal(await js(`document.querySelectorAll('.sidewall').length`), 0); done('宽屏：五轮并排布局，改窗口大小不丢进度，鼠标可用，传机遮屏不留图墙');
     }
 
+    /* 合作、限时、音效、卡片：限时到点自动封存，缺材料就等补齐；全队总账与逐条命中相符；谜面不带答案。 */
+    for (const [w, h] of [[320, 568], [390, 844]].filter(() => !ONLY || ONLY === 'team')) {
+      shotSize = `team${w}`; console.log(`合作与卡片 ${w}×${h}`); await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+      await load(); await js('localStorage.clear()'); await load(); await sleep(400);
+      await option('quick', 1); await option('coop', 1, /全队加 1 分/); await option('limit', 1, /到点自动封存/); await option('ring', 1, null, '全部选项'); assert.match(await text('.options'), /合作/); await layout('合作首页', true); await shot('home');
+      const clockTo = async used => { await sleep(420); await tap('[data-act=home]').catch(() => 0); await sleep(60); await js(`(()=>{const k='jiuge-zaojing:clock',c=JSON.parse(localStorage.getItem(k));c.used=${used};localStorage.setItem(k,JSON.stringify(c))})()`); await load(); await sleep(400); await tap('[data-act=resume]'); await sleep(450); await tap('[data-act=uncover]'); };
+      const secs = async () => { const m = (await text('.clock')).match(/剩 (\d):(\d\d)/); return +m[1] * 60 + +m[2]; };
+      await tap('[data-act=duo]'); await sleep(450); { const s = await saved(); assert.deepEqual([s.coop, s.limit, s.len], [true, 60, 3]); } assert.match(await text('.mid'), /限时 1 分钟/); await layout('限时遮屏', true);
+      await tap('[data-act=uncover]'); await sleep(450); assert.ok(await secs() >= 58); await layout('限时造景', true); await shot('clock');
+      /* 遮屏时不走；只剩十五秒时提醒；到点还缺材料就等，补齐自动封存。 */
+      await sleep(1300); await js(`dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))`); await sleep(1500); await tap('[data-act=uncover]'); await sleep(300); assert.ok(await secs() >= 56, '遮屏时钟还在走'); assert.ok(await secs() <= 59);
+      await clockTo(43600); await sleep(1700); assert.match(await text('#toast'), /还剩 15 秒/); assert.equal(await js(`document.querySelectorAll('.clock.late').length`), 1);
+      await clockTo(59500); await sleep(1200); assert.match(await text('.clock'), /补齐就封存/); assert.equal((await saved()).seat, 0); await layout('超时造景', true); await shot('late');
+      { const s = await saved(); await build(s.first, s.bag[0]); await sleep(900); assert.equal((await saved()).seat, 1); assert.match(await text('h1'), /请交给乙/); assert.match(await text('#toast'), /已经封存/); }
+      /* 乙已经够了，确认框开着时到点：替他封存，确认框收掉。 */
+      await tap('[data-act=uncover]'); await sleep(450); assert.ok(await secs() >= 58); { const s = await saved(); await build((s.first + 1) % 5, s.bag[1]); } await tap('[data-act=home]'); await sleep(450); await clockTo(58600); await sleep(450); await tap('.seal'); await sleep(1500);
+      assert.equal((await saved()).rounds[0].works.length >= 2, true); assert.equal(await js(`document.querySelectorAll('dialog[open]').length`), 0); await settle('guess'); done('限时：遮屏与刷新不多算，剩十五秒提醒，到点自动封存，缺材料等补齐');
+      const bag = (await saved()).bag;
+      for (const k of [0, 1]) { await tap('[data-act=uncover]'); await sleep(450); assert.equal(await js(`document.querySelectorAll('.clock').length`), 0); for (const o of [0, 1, 2].filter(x => x !== k)) { await tap(`[data-at="${bag[o]}"]`); await tap('[data-act=confirm]'); await sleep(450); } await tap('[data-yes]'); await sleep(450); }
+      await settle('reveal'); await sleep(2000); await layout('合作揭晓'); await shot('reveal'); const hits = () => js(`document.querySelectorAll('.rounds .edges .hit').length`), n0 = await hits(); assert.ok(n0 >= 4);
+      assert.match(await text('.team'), new RegExp(`全队本轮 \\+${n0}\\s*${n0} / 18`)); assert.equal(await js(`document.querySelectorAll('.score thead th').length`), 3); assert.match(await text('.edges .hit em'), /全队 \+1/);
+      /* 卡片：谜面的图片说明不提答案，两张图不同，能存成文件。 */
+      const goal = await js(`document.querySelector('.result h2').lastChild.textContent`); await tap('[data-card="0,0"]'); await layout('谜面卡'); await shot('card-q');
+      const face = async () => js(`(async()=>{const i=document.querySelector('#card img');await i.decode();return[i.naturalWidth,i.naturalHeight,i.alt,i.src]})()`), q = await face(); assert.deepEqual(q.slice(0, 2), [1080, 1600]); assert.ok(!q[2].includes(goal)); assert.ok(!(await text('#card')).includes(goal));
+      await tap('[data-face="1"]'); await layout('揭晓卡'); await shot('card-a'); const a = await face(); assert.ok(a[2].includes(goal)); assert.notEqual(a[3], q[3]);
+      const down = fs.mkdtempSync(path.join(os.tmpdir(), 'jgd-')); await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: down }); await tap('[data-save]'); for (let k = 0; k < 40 && !fs.readdirSync(down).some(f => f.endsWith('.png')); k++) await sleep(50);
+      const got = fs.readdirSync(down); assert.deepEqual(got, ['九格造景局-揭晓.png']); assert.ok(fs.readFileSync(path.join(down, got[0])).equals(Buffer.from(a[3].split(',')[1], 'base64'))); fs.rmSync(down, { recursive: true });
+      if (SHOTS) for (const [n, f] of [['q', q], ['a', a]]) fs.writeFileSync(path.join(SHOTS, `card-${w}-${n}.png`), Buffer.from(f[3].split(',')[1], 'base64'));
+      await tap('#card [data-close]'); assert.equal(await js(`document.querySelectorAll('#card *').length`), 0); done('卡片：谜面与揭晓两张，谜面不带答案，存出的文件与预览一致');
+      /* 单人合作走满三轮；五种材料的卡片都画得出来。 */
+      await tap('[data-act=home]'); await sleep(450); await tap('[data-act=versus]'); await tap('[data-yes]'); await sleep(450); let sum = 0; assert.equal((await saved()).limit, 0);
+      for (let r = 0; r < 3; r++) { const s = await saved(); assert.equal(await js(`document.querySelectorAll('.clock').length`), 0); await build((r + s.first) % 5, s.bag[r * 3]); await tap('.seal'); await tap('[data-yes]'); await settle('guess'); for (const o of [1, 2]) { await tap(`[data-at="${s.bag[r * 3 + o]}"]`); await tap('[data-act=confirm]'); await sleep(450); } await tap('[data-yes]'); await settle('reveal'); await sleep(1800); sum += await hits(); assert.equal(parseInt(await text('.team strong')), sum);
+        for (const k of [0, 1, 2]) { await tap(`[data-card="${r},${k}"]`); await face(); if (SHOTS && w === 390 && r < 2) for (const f of [0, 1]) { await tap(`[data-face="${f}"]`); fs.writeFileSync(path.join(SHOTS, `card-t${(s.first + r + k) % 5}-${f}.png`), Buffer.from((await face())[3].split(',')[1], 'base64')); } await tap('#card [data-close]'); }
+        await twice('[data-act=next]'); }
+      assert.equal(await text('h1'), '合作成绩'); await layout('合作成绩'); await shot('end'); assert.equal(await js(`document.querySelectorAll('.rank').length`), 0); assert.equal(await js(`document.querySelectorAll('.gauge .got').length`), [11, 13, 15].filter(g => sum >= g).length); assert.doesNotMatch(await text('#app'), /undefined|NaN/);
+      assert.equal(await js(`JSON.parse(localStorage.getItem('jiuge-zaojing:record')).games.length`), 0); await tap('[data-act=again]'); await sleep(450); assert.equal((await saved()).coop, true); done(`合作三轮：全队 ${sum} / 18，星数与门槛相符，不进名次记录，重开仍是合作`);
+      await tap('[data-act=home]'); await sleep(450); await solo(0); await build(0, (await saved()).bag[0]); await seal(); await layout('练习对照'); await shot('solo'); await tap('[data-card]'); await tap('[data-face="1"]'); assert.match((await face())[2], /乙(认出来了|认成).+丙(认出来了|认成)/); await shot('card-solo'); await tap('#card [data-close]');
+    }
+
     /* 有弱项时练习先推荐它；清空后不再推荐；旧存档里的骆驼章照样显示。 */
-    if (!ONLY || ONLY !== 'wide') { shotSize = 'other'; await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+    if (!['wide', 'team'].includes(ONLY)) { shotSize = 'other'; await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
       await js(`localStorage.setItem('jiuge-zaojing:record',JSON.stringify({works:[{k:'1.0',t:2,s:0,h:0},{k:'2.0',t:2,s:1,h:1},{k:'3.0',t:0,s:1,h:2}],guesses:[{k:'1.0.1',t:0,s:9,g:10},{k:'2.0.1',t:0,s:10,g:9},{k:'3.0.1',t:0,s:3,g:3}],games:[{k:'1',score:12,rank:1,len:5}]}))`); await load(); await sleep(400);
       await tap('[data-act=solo]'); assert.match(await text('.materials .weak'), /棍石.+建议先练/); assert.match(await text('#solo .note'), /最近 2 件棍石，电脑认了 4 次只认出 1 次/); await layout('推荐弱项'); await shot('solo-weak'); await tap('[data-solo=record]'); await layout('有记录'); await shot('record-full'); assert.match(await text('.mixups'), /雪夜小屋雪夜古塔2 次/);
       await tap('[data-train="1,1"]'); assert.match(await text('.aim'), /雪夜古塔/); await tap('[data-solo=record]'); await tap('[data-wipe]'); await layout('清空确认'); await tap('[data-yes]'); assert.match(await text('#record'), /还没有记录/); await tap('#record [data-close]'); await tap('[data-act=solo]'); assert.equal(await js(`document.querySelectorAll('.weak').length`), 0); await tap('[data-solo="4"]'); await sleep(450);

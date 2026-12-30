@@ -42,7 +42,7 @@
     if (!(solo || s.mode === 'versus') || !(s.phase === 'reveal' || s.phase === 'end')) return;
     const r = load(), put = (part, e) => { const i = r[part].findIndex(x => x.k === e.k); if (i < 0) r[part].push(e); else r[part][i] = e; };
     if (s.phase === 'end') {
-      if (solo) return;
+      if (solo || s.coop) return;   // 合作没有名次
       const me = rules.ranking(rules.totals(s)).find(x => x.seat === 0);
       put('games', { k: String(s.id), score: me.score, rank: me.rank, len: s.len });
       r.games = r.games.slice(-GAMES);
