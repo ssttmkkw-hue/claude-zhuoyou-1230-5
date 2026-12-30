@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const G = (root.JG = root.JG || {});
-  const KEY = 'jiuge-zaojing:session';
+  const KEY = 'jiuge-zaojing:session', PREFS = 'jiuge-zaojing:prefs';
   let usable = true;
 
   function save(state) {
@@ -23,5 +23,12 @@
       return null;
     }
   }
-  G.store = { KEY, save, load, isUsable: () => usable };
+  /* 首页的选择单独存，丢了就用默认值，不影响对局。 */
+  function savePrefs(p) {
+    try { root.localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* 只在本次有效 */ }
+  }
+  function loadPrefs() {
+    try { return JSON.parse(root.localStorage.getItem(PREFS)) || {}; } catch (e) { return {}; }
+  }
+  G.store = { KEY, save, load, savePrefs, loadPrefs, isUsable: () => usable };
 })(globalThis);

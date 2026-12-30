@@ -180,8 +180,8 @@ test('损坏或被改动的存档不采用', () => {
   bad({ draft: [1] }, game()); bad({ history: [null] }, game());
 });
 
-test('每幅场景都有一组三枚印章，与它的交并比高过其余八幅', () => {
-  const sets = scenes.groups[0].map(s => s.things.split(' '));
+scenes.groups.forEach((g, no) => test(`第 ${no + 1} 组每幅场景都有一组三枚印章，与它的交并比高过其余八幅`, () => {
+  const sets = g.map(s => s.things.split(' '));
   sets.flat().forEach(t => assert.ok(tools.STAMPS.includes(t), t));
   const iou = (a, b) => { const k = a.filter(x => b.includes(x)).length; return k / (a.length + b.length - k); };
   const n = tools.STAMPS.length;
@@ -191,9 +191,9 @@ test('每幅场景都有一组三枚印章，与它的交并比高过其余八�
       const pick = [a, b, c].map(x => tools.STAMPS[x]);
       best = Math.max(best, iou(pick, own) - Math.max(...sets.map((o, k) => (k === i ? 0 : iou(pick, o)))));
     }
-    assert.ok(best > 0.1, scenes.groups[0][i].name + ' 印章无法区分');
+    assert.ok(best > 0.1, g[i].name + ' 印章无法区分');
   });
-});
+}));
 
 /* 内容预检：以点采样求各区平均色，再取最接近的砖。 */
 function colorAt(shapes, x, y) {
@@ -232,8 +232,7 @@ function means(scene) {
   });
 }
 
-test('首组九图：图元合法，彩砖最近色草案都能唯一认回原景', () => {
-  const g = scenes.groups[0];
+scenes.groups.forEach((g, no) => test(`第 ${no + 1} 组九图：图元合法，彩砖最近色草案都能唯一认回原景`, () => {
   assert.equal(g.length, 9);
   assert.equal(new Set(g.map(s => s.name)).size, 9);
   const M = g.map(means);
@@ -245,4 +244,10 @@ test('首组九图：图元合法，彩砖最近色草案都能唯一认回原�
     assert.equal(order[0][1], i, g[i].name + ' 会被认成 ' + g[order[0][1]].name);
     assert.ok(order[1][0] - order[0][0] > 0.01, g[i].name + ' 与次近图差距过小');
   });
+}));
+
+test('两组共十八幅场景，短名与编号各不相同', () => {
+  const all = scenes.groups.flat();
+  assert.equal(all.length, 18);
+  for (const k of ['name', 'key']) assert.equal(new Set(all.map(s => s[k])).size, 18);
 });

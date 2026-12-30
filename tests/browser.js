@@ -78,7 +78,9 @@ async function main() {
     await send('Emulation.setTouchEmulationEnabled', { enabled: true });
     const done = m => console.log('  ✔ ' + m);
 
-    const IDEAL = ['222515000', '222333300', '111133141', '000050131', '111111222', '333313343', '114111500', '444111313', '444434252'];
+    const IDEALS = [['222515000', '222333300', '111133141', '000050131', '111111222', '333313343', '114111500', '444111313', '444434252'],
+      ['000013414', '000010111', '111111000', '141313303', '311333222', '444131343', '222222330', '441222222', '322322033']];
+    const NAMES = [['桥下落日', '沙丘驼影'], ['雪夜小屋', '竹坞人家']];
     const text = sel => js(`document.querySelector(${JSON.stringify(sel)}).textContent`);
     const draft = async () => (await saved()).draft;
     const near = (a, b) => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) <= 2, `落点 ${a} 应在 ${b} 附近`);
@@ -90,6 +92,7 @@ async function main() {
     const twice = async sel => { const p = await at(sel); for (let k = 0; k < 3; k++) { await touch('touchStart', p); await touch('touchEnd'); } await sleep(450); };
     /* 用界面搭一件合法作品。 */
     const build = async (tool, target) => {
+      const IDEAL = IDEALS[(await saved()).group];
       if (tool === 0) for (let i = 0; i < 9; i++) { const c = IDEAL[target][i]; if (await js(`document.querySelector('[data-tray="${c}"]').getAttribute('aria-pressed')!=='true'`)) await tap(`[data-tray="${c}"]`); await tap(`[data-cell="${i}"]`); }
       if (tool === 1) for (const p of [[12, 74], [24, 44], [76, 44], [88, 74]]) await tapAt(...p);
       if (tool === 2) { await tap('[data-tray="0"]'); await tapAt(50, 60); await tap('[data-tray="4"]'); await tapAt(20, 20); }
@@ -97,6 +100,31 @@ async function main() {
       if (tool === 4) for (const i of [0, 5, 12]) await tap(`[data-stamp="${i}"]`);
     };
     const seal = async () => { await tap('.seal'); await twice('[data-yes]'); };
+
+    const leak = () => js(`document.querySelectorAll('.scene,.work,.board,.target').length`);
+    const settle = async ph => { for (let k = 0; k < 100; k++) { const s = await saved(); if (s.phase === ph && s.seat === 0) { await sleep(480); return s; } await sleep(50); } throw new Error('电脑没有走到 ' + ph); };
+    /* 从真人造景走起，连打若干轮，核对界面分数与每条猜测的理由。 */
+    const versus = async rounds => {
+      let v = 0; const mark = [0, 0, 0], tag = 'g' + ((await saved()).group + 1) + '-';
+      for (let r = 0; r < rounds; r++) {
+        const bag = (await saved()).bag.slice(r * 3, r * 3 + 3);
+        assert.equal(await js(`document.querySelectorAll('.target').length`), 1); await build(r, bag[0]);
+        await tap('.seal'); await tap('[data-yes]');
+        if (!r) { await sleep(60); assert.match(await text('h1'), /在造景/); assert.equal(await leak(), 0); await layout('电脑造景', true); await shot(tag + 'bots');
+          await load(); await sleep(400); assert.equal((await saved()).seat, 1); await tap('[data-act=resume]'); }
+        await settle('guess'); await layout('对局猜图', true);
+        for (const o of [1, 2]) { await tap(`[data-at="${(bag[o] + (o === 2 && r % 2)) % 9}"]`); if (r < 2) await shot(`${tag}versus-guess${r}${o}`); await tap('[data-act=confirm]'); await sleep(450); }
+        await tap('[data-yes]'); const s = await settle('reveal');
+        [0, 1, 2].forEach(by => [0, 1, 2].forEach(o => { if (by !== o && s.rounds[r].guesses[by][o] === bag[o]) { mark[by]++; mark[o]++; } }));
+        assert.deepEqual(await js(`[...document.querySelectorAll('.score tbody tr')].map(t=>+t.children[4].textContent)`), mark); v += await js(`document.querySelectorAll('.edges .miss .why').length`);
+        assert.equal(await js(`document.querySelectorAll('.edges .why').length`), 4); assert.doesNotMatch(await js(`document.getElementById('app').textContent`), /undefined|NaN/);
+        await layout('对局揭晓'); if (r < 2) await shot(tag + 'reveal' + r);
+        const all = await js(`document.querySelectorAll('[data-why]').length`);
+        for (let k = 0; k < all; k++) { await js(`document.querySelectorAll('[data-why]')[${k}].click()`); if (!k) await layout('比对'); assert.doesNotMatch(await text('#why'), /undefined|NaN/); assert.match(await text('#why'), /正确答案/); if (k < 2 && r < 2) await shot(`${tag}why${r}${k}`); await tap('[data-close]'); }
+        await twice('[data-act=next]');
+      }
+      return { v, mark };
+    };
 
     for (const [w, h] of [[320, 568], [390, 844], [430, 932]].filter(v => !ONLY || ONLY === String(v[0]))) {
       shotSize = `${w}x${h}`; console.log(shotSize);
@@ -157,7 +185,6 @@ async function main() {
 
       /* 三人局：固定轮换猜测，逐轮核对界面分数。 */
       await tap('[data-act=home]'); await sleep(450); await tap('[data-act=trio]'); await sleep(450);
-      const leak = () => js(`document.querySelectorAll('.scene,.work,.board,.target').length`);
       let sum = [0, 0, 0];
       for (let r = 0; r < 5; r++) {
         const bag = (await saved()).bag.slice(r * 3, r * 3 + 3);
@@ -194,32 +221,15 @@ async function main() {
       await tap('summary'); await layout('总榜展开'); done('三人局五轮：传机遮屏不泄密，刷新与切后台重新遮屏，逐轮分数与命中数相符');
 
       /* 一人对两台电脑：真人只动自己的席位，界面分数与逐条依据相符。 */
-      const settle = async ph => { for (let k = 0; k < 100; k++) { const s = await saved(); if (s.phase === ph && s.seat === 0) { await sleep(480); return s; } await sleep(50); } throw new Error('电脑没有走到 ' + ph); };
       await tap('[data-act=home]'); await sleep(450); await tap('[data-level="1"]'); await layout('选眼力'); assert.match(await text('.levelnote'), /很少认错/); await tap('[data-level="0"]');
-      await tap('[data-act=versus]'); await sleep(450); let v = 0; const mark = [0, 0, 0];
-      for (let r = 0; r < 5; r++) {
-        const bag = (await saved()).bag.slice(r * 3, r * 3 + 3);
-        assert.equal(await js(`document.querySelectorAll('.target').length`), 1); await build(r, bag[0]);
-        await tap('.seal'); await tap('[data-yes]');
-        if (!r) { await sleep(60); assert.match(await text('h1'), /在造景/); assert.equal(await leak(), 0); await layout('电脑造景', true); await shot('bots');
-          await load(); await sleep(400); assert.equal((await saved()).seat, 1); await tap('[data-act=resume]'); }
-        await settle('guess'); await layout('对局猜图', true);
-        for (const o of [1, 2]) { await tap(`[data-at="${(bag[o] + (o === 2 && r % 2)) % 9}"]`); if (r < 2) await shot(`versus-guess${r}${o}`); await tap('[data-act=confirm]'); await sleep(450); }
-        await tap('[data-yes]'); const s = await settle('reveal');
-        [0, 1, 2].forEach(by => [0, 1, 2].forEach(o => { if (by !== o && s.rounds[r].guesses[by][o] === bag[o]) { mark[by]++; mark[o]++; } }));
-        assert.deepEqual(await js(`[...document.querySelectorAll('.score tbody tr')].map(t=>+t.children[4].textContent)`), mark); v += await js(`document.querySelectorAll('.edges .miss .why').length`);
-        assert.equal(await js(`document.querySelectorAll('.edges .why').length`), 4); assert.doesNotMatch(await js(`document.getElementById('app').textContent`), /undefined|NaN/);
-        await layout('对局揭晓'); if (r < 2) await shot('versus-reveal' + r);
-        const all = await js(`document.querySelectorAll('[data-why]').length`);
-        for (let k = 0; k < all; k++) { await js(`document.querySelectorAll('[data-why]')[${k}].click()`); if (!k) await layout('比对'); assert.doesNotMatch(await text('#why'), /undefined|NaN/); assert.match(await text('#why'), /正确答案/); if (k < 2 && r < 2) await shot(`why${r}${k}`); await tap('[data-close]'); }
-        await twice('[data-act=next]');
-      }
+      await tap('[data-act=versus]'); await sleep(450); const { v, mark } = await versus(5);
       assert.equal((await saved()).phase, 'end'); await layout('对局总榜'); await shot('versus-rank'); done(`一人对两台电脑：五轮走完，分数 ${mark.join('、')}，电脑认错 ${v} 次，逐条可查，电脑行动中刷新能接上`);
 
       const old = await saved();
       await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
       await tap('[data-act=again]'); await sleep(450); let now = await saved();
       assert.deepEqual([now.seed, now.mode, now.round], [old.seed, 'versus', 0]); assert.ok(now.id > old.id);
+      assert.equal(now.group, 0);
       await tap('[data-act=home]'); await sleep(450); await layout('有进度的首页'); await tap('[data-act=trio]'); await layout('重开确认');
       await tap('[data-no]'); assert.equal((await saved()).id, now.id);
       await tap('[data-act=solo]'); await tap('[data-yes]'); await sleep(450); assert.equal((await saved()).mode, 'solo');
@@ -228,6 +238,17 @@ async function main() {
       await tap('[data-act=home]'); await sleep(450); await tap('[data-act=duo]'); await tap('[data-yes]'); await sleep(450);
       { const bag = (await saved()).bag; for (const k of [0, 1]) { assert.match(await text('h1'), new RegExp('请交给' + '甲乙'[k])); await tap('[data-act=uncover]'); await sleep(450); await build(k, bag[k]); await tap('.seal'); await tap('[data-yes]'); await sleep(450); } }
       await settle('guess'); assert.match(await text('h1'), /请交给甲/); assert.equal(await leak(), 0); done('两人加电脑：甲乙传机，丙自动造景后回到遮屏');
+
+      /* 第二组图：首页选组、分组翻看、偏好记忆，走完一轮后刷新，再换组重开。 */
+      await tap('[data-act=home]'); await sleep(450); await tap('[data-choice="1"]'); await layout('选第二组'); await shot('home2'); await tap('[data-act=wall]'); await layout('分组图墙'); await shot('wall2');
+      for (const g of [0, 1]) { await tap(`[data-group="${g}"]`); assert.deepEqual(await js(`[...document.querySelectorAll('#wall .card')].filter((_,i)=>i%8===0).map(c=>c.querySelector('.cap').lastChild.textContent)`), NAMES[g]); }
+      await tap('[data-wall=close]'); await load(); await sleep(400); assert.equal(await js(`document.querySelector('[data-choice="1"]').getAttribute('aria-pressed')`), 'true');
+      await tap('[data-act=versus]'); await tap('[data-yes]'); await sleep(450); assert.equal((await saved()).group, 1);
+      await tap('[data-act=wall]'); assert.match(await text('#wall h2'), /第二组/); assert.equal(await js(`document.querySelectorAll('[data-group]').length`), 0); assert.match(await text('#wall .card'), /雪夜小屋/); await tap('[data-wall=close]');
+      const g2 = await versus(w === 390 ? 5 : 2); const s2 = await saved(); assert.equal(s2.group, 1); await load(); await sleep(400); assert.deepEqual(await saved(), s2);
+      if (w === 390) { await tap('[data-act=resume]'); await sleep(450); await layout('第二组总榜'); await shot('g2-rank'); await tap('[data-act=again]'); await sleep(450); let s = await saved(); assert.deepEqual([s.group, s.seed], [1, s2.seed]);
+        const end = JSON.stringify(s2); for (const [k, g] of [['fresh', 1], ['other', 0]]) { await js(`localStorage.setItem('jiuge-zaojing:session',${JSON.stringify(end)})`); await load(); await sleep(400); await tap('[data-act=resume]'); await sleep(450); await tap(`[data-act=${k}]`); await sleep(450); s = await saved(); assert.deepEqual([s.group, s.round, s.mode], [g, 0, 'versus']); assert.notEqual(s.seed, s2.seed); } }
+      done(`第二组图：选组、翻看、记住选择，对局分数 ${g2.mark.join('、')}，刷新不变，重玩与换组正确`);
     }
 
     console.log('其他');
@@ -241,6 +262,14 @@ async function main() {
     assert.deepEqual((await draft())[0], [[20, 50], [40, 50], [60, 50], [80, 46]]); await tap('[data-ed=undo]'); await tap('[data-ed=undo]'); await tapAt(80, 20); near((await draft())[0][3], [80, 20]); await seal(); await twice('[data-act=next]');
     await js(`document.querySelector('[data-tray="0"]').focus()`); await key('Enter', 13); await js(`document.querySelector('.canvas').focus()`); await key('Enter', 13); await key('ArrowLeft', 37);
     assert.deepEqual((await draft())[0], { x: 46, y: 50, r: 0 }); done('纯键盘可操作彩砖、长绳、棍石');
+    /* 随机图组两组都会出现；离开页面先遮屏；另一个标签页改了存档就让位。 */
+    await tap('[data-act=home]'); await sleep(450); await tap('[data-choice="2"]'); const seen = new Set();
+    for (let i = 0; i < 30 && seen.size < 2; i++) { await tap('[data-act=duo]'); if (await js(`document.getElementById('ask').open`)) await tap('[data-yes]'); await sleep(450); seen.add((await saved()).group); await tap('[data-act=home]'); await sleep(450); }
+    assert.equal(seen.size, 2); await tap('[data-act=resume]'); await sleep(450); await tap('[data-act=uncover]'); await sleep(450); await tap('.target'); assert.ok(await leak() > 0);
+    await js(`dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))`); assert.equal(await leak(), 0); assert.equal(await js(`document.querySelectorAll('dialog[open],dialog *').length`), 0); assert.match(await text('h1'), /请交给甲/);
+    await tap('[data-act=uncover]'); await sleep(450); const mineNow = await saved();
+    await js(`new Promise(ok=>{const f=document.createElement('iframe');f.src='about:blank';document.body.appendChild(f);const s=JSON.parse(localStorage.getItem('jiuge-zaojing:session'));s.seq+=1;f.contentWindow.localStorage.setItem('jiuge-zaojing:session',JSON.stringify(s));setTimeout(()=>{f.remove();ok()},200)})`);
+    assert.equal(await text('h1'), '九格造景局'); assert.match(await text('#toast'), /另一个页面/); assert.equal((await saved()).seq, mineNow.seq + 1); done('随机图组、离页遮屏、另一页改动后让位');
     await js(`localStorage.setItem('jiuge-zaojing:session','{坏')`); await load(); assert.ok(await js(`!document.querySelector('[data-act=resume]')`)); done('坏存档回到新开局');
     const script = await send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window,'localStorage',{get(){throw new Error('no')}})` });
     await load(); assert.match(await js(`document.getElementById('toast').textContent`), /无法续玩/);
