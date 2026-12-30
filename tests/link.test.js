@@ -46,7 +46,7 @@ test('谜面链接：漏字、改字、乱字一律不认；同一作品换答�
 test('每日同题：同一天题目固定，一年里几乎天天不同，材料起点都轮得到；日期校验', () => {
   const day = i => daily.today(new Date(2026, 11, 30 + i)), seen = new Set(), first = new Set();
   assert.equal(day(0), '2026-12-30'); assert.equal(day(2), '2027-01-01'); assert.equal(daily.name('2027-01-01'), '1 月 1 日');
-  for (let i = 0; i < 366; i++) { const o = daily.setup(day(i)); assert.deepEqual(daily.setup(day(i)), o); const s = rules.newGame({ id: 1, ...o }); assert.deepEqual(rules.restore(JSON.stringify(s)), s); seen.add(o.deck.slice().sort((a, b) => a - b).join() + s.bag.slice(0, 9)); first.add(o.first); }
+  for (let i = 0; i < 366; i++) { const o = daily.setup(day(i)); assert.deepEqual(daily.setup(day(i)), o); assert.deepEqual([o.coop, o.limit, o.level, o.len], [false, 0, 0, 3]); const s = rules.newGame({ id: 1, ...o }); assert.deepEqual(rules.restore(JSON.stringify(s)), s); seen.add(o.deck.slice().sort((a, b) => a - b).join() + s.bag.slice(0, 9)); first.add(o.first); }
   assert.ok(seen.size >= 365); assert.equal(first.size, 5);
   /* 这一天的题目写死在这里：改动出题方式会让已经发出去的成绩对不上，要改就得是有意的。 */
   const o = daily.setup('2026-12-30'); console.log('2026-12-30：', o.seed, o.deck.join(), o.first); assert.deepEqual([o.seed, o.deck.join(), o.first], [2116536581,'13,10,0,12,23,22,25,2,5',4]);

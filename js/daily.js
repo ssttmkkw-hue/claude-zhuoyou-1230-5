@@ -24,8 +24,8 @@
     const [y, m, d] = day.split('-').map(Number), t = new Date(y, m - 1, d);
     return y >= 2020 && t.getMonth() === m - 1 && t.getDate() === d;
   }
-  /* 开局参数。改动这里会让同一天的题目变样，已发出去的成绩就对不上了。 */
-  const setup = day => ({ day, mode: 'versus', level: 0, group: scenes.MIXED, len: LEN, seed: seedOf('坐标' + day), brain: day < FOURTH ? 0 : day < THIRD ? 1 : 2, deck: scenes.deal(seedOf('图墙' + day), day < FOURTH ? 3 : day < FIFTH ? 4 : 5), first: seedOf('材料' + day) % tools.TOOLS.length });
+  /* 开局参数。每一项都写死，首页的开局选项一概不管。改动这里会让同一天的题目变样，已发出去的成绩就对不上了。 */
+  const setup = day => ({ day, mode: 'versus', level: 0, coop: false, limit: 0, group: scenes.MIXED, len: LEN, seed: seedOf('坐标' + day), brain: day < FOURTH ? 0 : day < THIRD ? 1 : 2, deck: scenes.deal(seedOf('图墙' + day), day < FOURTH ? 3 : day < FIFTH ? 4 : 5), first: seedOf('材料' + day) % tools.TOOLS.length });
   /* 每日极简：这一天造哪幅、用哪种材料。材料单双日轮换。 */
   const lean = day => { const [y, m, d] = day.split('-').map(Number); return { tool: LEAN.kinds[Math.round(Date.UTC(y, m - 1, d) / 864e5) % 2], id: seedOf('极简' + day) % LEAN.pool }; };
   const name = day => { const [, m, d] = day.split('-').map(Number); return `${m} 月 ${d} 日`; };
