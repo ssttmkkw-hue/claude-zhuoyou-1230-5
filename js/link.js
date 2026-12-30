@@ -52,14 +52,14 @@
     } catch (e) { return null; }
   }
   const base = () => root.location.href.split(/[?#]/)[0];
-  const puzzle = o => `${base()}#p=${encode(o)}`, day = d => `${base()}#day=${d}`;
-  /* 网址里带的是什么：谜面、某天的同题，或者看不懂的谜面。没有就返回 null。 */
+  const puzzle = o => `${base()}#p=${encode(o)}`, day = d => `${base()}#day=${d}`, lean = d => `${base()}#lean=${d}`;
+  /* 网址里带的是什么：谜面、某天的同题、某天的极简，或者看不懂的谜面。没有就返回 null。 */
   function read(hash) {
-    const m = /^#(p|day)=(.*)$/.exec(hash);
+    const m = /^#(p|day|lean)=(.*)$/.exec(hash);
     if (!m) return null;
-    if (m[1] === 'day') return G.daily.valid(m[2]) ? { day: m[2] } : { bad: true };
+    if (m[1] !== 'p') return G.daily.valid(m[2]) ? { [m[1]]: m[2] } : { bad: true };
     const o = decode(m[2]);
     return o ? { puzzle: o } : { bad: true };
   }
-  G.link = { encode, decode, puzzle, day, read };
+  G.link = { encode, decode, puzzle, day, lean, read };
 })(globalThis);

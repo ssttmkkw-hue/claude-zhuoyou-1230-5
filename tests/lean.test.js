@@ -1,11 +1,11 @@
 /* 极简挑战：node --test tests/lean.test.js */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
-['rng', 'tools', 'rules', 'scenes', 'stamps', 'features', 'drafts', 'ai', 'pieces', 'link', 'pars', 'lean'].forEach(f => require('../js/' + f + '.js'));
-const { tools, scenes, pars, lean, ai, link } = globalThis.JG, { TOOLS } = tools;
+['rng', 'tools', 'rules', 'scenes', 'stamps', 'features', 'drafts', 'ai', 'pieces', 'daily', 'link', 'pars', 'lean'].forEach(f => require('../js/' + f + '.js'));
+const { tools, scenes, pars, lean, ai, link, daily } = globalThis.JG, { TOOLS } = tools;
 const each = f => lean.KINDS.forEach(t => scenes.ALL.forEach((s, id) => f(t, id, s)));
 
-test('七十二道题：电脑的省法都合法、件数与标准相符、按同一套规则过得了关', () => {
+test('九十道题：电脑的省法都合法、件数与标准相符、按同一套规则过得了关', () => {
   const sizes = {};
   each((t, id, s) => {
     const [line, parts] = pars[t][id], d = lean.solution(t, id), r = lean.check(t, id, d);
@@ -42,4 +42,13 @@ test('空台面不算；认错或不够像都过不了', () => {
 
 test('省法能编成谜面链接再解回来', () => {
   each((t, id) => { const { group, at } = scenes.spotOf(id), o = { group, deck: null, tool: t, data: lean.solution(t, id), target: at, bot: false }; assert.deepEqual(link.decode(link.encode(o)), o); });
+});
+
+test('每日极简：同一天题目固定，单双日换材料，一年里各图都轮得到；链接认得日期，不认坏日期', () => {
+  const day = i => daily.today(new Date(2026, 11, 31 + i)), ids = new Set(); let same = 0;
+  for (let i = 0; i < 366; i++) { const a = daily.lean(day(i)), b = daily.lean(day(i + 1)); assert.deepEqual(daily.lean(day(i)), a); assert.ok(lean.KINDS.includes(a.tool) && a.id >= 0 && a.id < scenes.ALL.length); assert.notEqual(a.tool, b.tool); ids.add(a.id); if (a.id === b.id) same++; assert.equal(lean.dayOf(a.tool, a.id, day(i)), day(i)); }
+  assert.equal(ids.size, scenes.ALL.length); assert.ok(same < 25);
+  /* 写死两天的题：改了出题方式，已经发出去的成绩就对不上了。 */
+  assert.deepEqual([daily.lean('2026-12-31'), daily.lean('2027-01-01')], [{ tool: 3, id: 26 }, { tool: 2, id: 9 }]);
+  assert.deepEqual(link.read('#lean=2027-01-01'), { lean: '2027-01-01' }); assert.deepEqual(link.read('#lean=2027-02-30'), { bad: true });
 });

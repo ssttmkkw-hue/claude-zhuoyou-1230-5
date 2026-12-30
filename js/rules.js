@@ -21,7 +21,7 @@
      由 tests/goals.js 模拟得来，改了草案、场景或比对方法就重算：猜对六成的人约一半能拿到一颗，七成五的人约一半拿两颗，九成的人才常拿三颗。 */
   const GOALS = { 5: [[21, 24, 26], [23, 25, 27], [18, 22, 26]], 3: [[13, 14, 16], [14, 15, 17], [11, 13, 16]] };
 
-  const GROUPS = 5, MIXED = 2, SCENES = 36;   // 图墙代号：0、1、3、4 是四组固定的图，2 是混编，另记九幅图的编号 deck
+  const GROUPS = 6, MIXED = 2, SCENES = 45;   // 图墙代号：0、1、3、4、5 是五组固定的图，2 是混编，另记九幅图的编号 deck
 
   const isInt = (n, lo, hi) => Number.isInteger(n) && n >= lo && n < hi;
   const isDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);

@@ -67,7 +67,7 @@
     text(c, '扫一扫，猜完当场揭晓', cx, y + size + 26, { size: 30, align: 'center', color: SOFT });
   }
 
-  /* o：{ tool, data, wall, target, maker, lines: [{ hit, text }], link }。link 有值时谜面上印二维码。answer 为假时，答案与谁猜了什么都不会画上去。 */
+  /* o：{ tool, data, wall, target, maker, lines: [{ hit, text }], link, lean }。lean 是极简挑战的 { used, par, stars }，谜面多写用了几件，揭晓印上星。link 有值时谜面上印二维码。answer 为假时，答案与谁猜了什么都不会画上去。 */
   function paint(o, answer) {
     const canvas = document.createElement('canvas'), c = canvas.getContext('2d'), tool = TOOLS[o.tool].name;
     canvas.width = W; canvas.height = H;
@@ -88,14 +88,15 @@
       });
       const all = o.lines.length, hit = o.lines.filter(l => l.hit).length;
       text(c, hit === all ? '都认出来了' : hit ? `${all} 席里 ${hit} 席认出来了` : '谁也没认出来', W / 2, 1310, { size: 56, face: SERIF, bold: true, align: 'center' });
-      text(c, '用手边的材料造一幅景，让别人认出来', W / 2, 1470, { size: 34, align: 'center', color: SOFT });
+      if (o.lean) text(c, `极简挑战　只用 ${o.lean.used} 件　${'★'.repeat(o.lean.stars)}${'☆'.repeat(3 - o.lean.stars)}`, W / 2, 1400, { size: 46, bold: true, align: 'center' });
+      text(c, o.lean ? `标准 ${o.lean.par} 件，你能用更少吗？` : '用手边的材料造一幅景，让别人认出来', W / 2, 1480, { size: 34, align: 'center', color: SOFT });
       return canvas;
     }
     const s = 440, cell = 226, gap = 36, x0 = (W - cell * 3 - gap * 2) / 2;
     const code = o.link && G.qr.make(o.link);
     piece(c, o.tool, o.data, code ? PAD : (W - s) / 2, 136, s);
     if (code) mark(c, code, (s + W) / 2, 136, s);
-    text(c, `这件${tool}作品，造的是哪幅景？`, W / 2, 634, { size: 46, face: SERIF, bold: true, align: 'center' });
+    text(c, o.lean ? `只用 ${o.lean.used} 件${tool}，造的是哪幅景？` : `这件${tool}作品，造的是哪幅景？`, W / 2, 634, { size: 46, face: SERIF, bold: true, align: 'center' });
     o.wall.forEach((v, i) => {
       const x = x0 + i % 3 * (cell + gap), y = 690 + Math.floor(i / 3) * (cell + 50);
       shapes(c, G.scenes.shapes(v), x, y, cell, SHEET);

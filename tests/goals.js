@@ -3,7 +3,7 @@
 'use strict';
 ['rng', 'tools', 'rules', 'scenes', 'stamps', 'features', 'drafts', 'ai'].forEach(f => require('../js/' + f + '.js'));
 const { rules, scenes, drafts, ai, rng } = globalThis.JG;
-const GAMES = +process.argv[2] || 60, GROUPS = [0, 1, 3, 4, 2];
+const GAMES = +process.argv[2] || 60, GROUPS = [0, 1, 3, 4, 5, 2];
 
 function play(mode, level, len, seed, skill, roll) {
   const group = GROUPS[seed % GROUPS.length], deck = group === scenes.MIXED ? scenes.deal(seed) : null, wall = scenes.wallOf(group, deck);

@@ -8,6 +8,9 @@
 
   const THIRD = '2027-01-03';    // 从这天起电脑的长绳草案里有弯绳
 
+  const FIFTH = '2027-01-05';    // 从这天起第五组图也进同题
+  const LEAN = { kinds: [3, 2], pool: 45 };   // 每日极简的题库，写死；以后加了图，要按日期另起一档
+
   function hash(text) {
     let h = 0x811c9dc5;
     for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
@@ -22,7 +25,9 @@
     return y >= 2020 && t.getMonth() === m - 1 && t.getDate() === d;
   }
   /* 开局参数。改动这里会让同一天的题目变样，已发出去的成绩就对不上了。 */
-  const setup = day => ({ day, mode: 'versus', level: 0, group: scenes.MIXED, len: LEN, seed: seedOf('坐标' + day), brain: day < FOURTH ? 0 : day < THIRD ? 1 : 2, deck: scenes.deal(seedOf('图墙' + day), day < FOURTH ? 3 : 4), first: seedOf('材料' + day) % tools.TOOLS.length });
+  const setup = day => ({ day, mode: 'versus', level: 0, group: scenes.MIXED, len: LEN, seed: seedOf('坐标' + day), brain: day < FOURTH ? 0 : day < THIRD ? 1 : 2, deck: scenes.deal(seedOf('图墙' + day), day < FOURTH ? 3 : day < FIFTH ? 4 : 5), first: seedOf('材料' + day) % tools.TOOLS.length });
+  /* 每日极简：这一天造哪幅、用哪种材料。材料单双日轮换。 */
+  const lean = day => { const [y, m, d] = day.split('-').map(Number); return { tool: LEAN.kinds[Math.round(Date.UTC(y, m - 1, d) / 864e5) % 2], id: seedOf('极简' + day) % LEAN.pool }; };
   const name = day => { const [, m, d] = day.split('-').map(Number); return `${m} 月 ${d} 日`; };
 
   /* 发给朋友的成绩：每轮四个点，猜中两件里的几件、自己那件被几台电脑认出。不提图名和坐标。 */
@@ -31,5 +36,5 @@
     const rows = s.rounds.map((_, r) => { const x = rules.resultOf(s, r); return `第 ${r + 1} 轮 猜图 ${dots(x.guessed[0], 2)} 被认出 ${dots(x.read[0], 2)}`; });
     return [`九格造景局 ${name(s.day)}同题`, `我 ${t[0]} 分，电脑 ${t[1]} 分和 ${t[2]} 分`, ...rows, url].join('\n');
   }
-  G.daily = { LEN, today, valid, setup, name, report };
+  G.daily = { LEN, today, valid, setup, lean, name, report };
 })(globalThis);

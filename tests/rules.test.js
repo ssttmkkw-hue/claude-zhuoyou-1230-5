@@ -286,10 +286,10 @@ scenes.groups.forEach((g, no) => test(`第 ${no + 1} 组九图：图元合法，
   });
 }));
 
-test('四组共三十六幅场景，短名与编号各不相同', () => {
+test('五组共四十五幅场景，短名与编号各不相同', () => {
   const all = scenes.groups.flat();
-  assert.equal(all.length, 36);
-  for (const k of ['name', 'key']) assert.equal(new Set(all.map(s => s[k])).size, 36);
+  assert.equal(all.length, 45);
+  for (const k of ['name', 'key']) assert.equal(new Set(all.map(s => s[k])).size, 45);
 });
 
 test('练习自选目标：五种材料都造这一幅；拿回来再改；对局不许指定，坏目标不采用', () => {

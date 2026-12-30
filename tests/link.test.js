@@ -22,14 +22,14 @@ test('短棍：放、移、转都保住长短，贴边推回；石子、积木�
   assert.match(pieces.label(2, d), /短棍在正中左高右低、木棍在正中横放/);
 });
 
-test('谜面链接：四组与混编、五种材料的每份草案原样来回，不露题名；同一作品编码固定', () => {
+test('谜面链接：五组与混编、五种材料的每份草案原样来回，不露题名；同一作品编码固定', () => {
   let n = 0, long = 0; const decks = [scenes.deal(1), scenes.deal(2)];
-  for (const [group, deck] of [[0, null], [1, null], [3, null], [4, null], [2, decks[0]], [2, decks[1]]]) { const wall = scenes.wallOf(group, deck).slice();
+  for (const [group, deck] of [[0, null], [1, null], [3, null], [4, null], [5, null], [2, decks[0]], [2, decks[1]]]) { const wall = scenes.wallOf(group, deck).slice();
     for (let tool = 0; tool < 5; tool++) wall.forEach((s, target) => drafts.of(s, tool, wall).forEach((data, k) => { const o = { group, deck, tool, data, target, bot: !!k }, c = link.encode(o); assert.match(c, /^[\w-]+$/); assert.deepEqual(link.decode(c), o); assert.equal(link.encode(o), c); long = Math.max(long, c.length); n++; })); }
   const full = { group: 2, deck: decks[0], tool: 2, target: 8, bot: false, data: [0, 1, 2, 3].map(i => ({ x: 50, y: 20 + i, r: 165, s: 1 })).concat([0, 1, 2, 3].map(i => ({ x: 9, y: 9 + i, r: 0 }))) };
   assert.deepEqual(link.decode(link.encode(full)), full); const one = { ...full, tool: 1, data: [[], [[2, 2], [98, 98], [50, 2], [2, 50]]] }; assert.deepEqual(link.decode(link.encode(one)), one);
   const bent = { ...one, data: [[[9, 9, 1], [20, 30], [40, 9], [60, 60]], [[2, 2, 1], [98, 98], [50, 2], [2, 50]]] }; assert.deepEqual(link.decode(link.encode(bent)), bent); assert.match(pieces.label(1, bent.data), /绳一弯成弧线，依次经过左上/);
-  assert.equal(n, 540); assert.ok(link.encode(full).length <= 80); console.log(`最长的谜面 ${Math.max(long, link.encode(full).length)} 个字`);
+  assert.equal(n, 630); assert.ok(link.encode(full).length <= 80); console.log(`最长的谜面 ${Math.max(long, link.encode(full).length)} 个字`);
 });
 
 test('谜面链接：漏字、改字、乱字一律不认；同一作品换答案，编码从头到尾都不同', () => {
@@ -39,7 +39,7 @@ test('谜面链接：漏字、改字、乱字一律不认；同一作品换答�
   let st = 7; for (let k = 0; k < 3000; k++) { let t = ''; for (let i = 0; i < 40; i++) { const r = rng.next(st); st = r.state; t += 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[Math.floor(r.value * 64)]; } assert.equal(link.decode(t), null); }
   const e = link.encode({ ...o, target: 4 }); assert.ok([...c].filter((ch, i) => ch === e[i]).length < c.length / 4);
   /* 内容不合规的，就算校验和对得上也不认。 */
-  for (const p of [{ target: 9 }, { tool: 0, data: [9, 0, 0, 0, 0, 0, 0, 0, 0] }, { group: 5 }, { group: 2, deck: [0, 0, 1, 2, 3, 4, 5, 6, 7] }, { group: 2, deck: [36, 0, 1, 2, 3, 4, 5, 6, 7] }, { tool: 4, data: [0, 0, 1] }, { tool: 3, data: Array(6).fill(null) }]) assert.equal(link.decode(link.encode({ ...o, ...p })), null, JSON.stringify(p));
+  for (const p of [{ target: 9 }, { tool: 0, data: [9, 0, 0, 0, 0, 0, 0, 0, 0] }, { group: 6 }, { group: 2, deck: [0, 0, 1, 2, 3, 4, 5, 6, 7] }, { group: 2, deck: [45, 0, 1, 2, 3, 4, 5, 6, 7] }, { tool: 4, data: [0, 0, 1] }, { tool: 3, data: Array(6).fill(null) }]) assert.equal(link.decode(link.encode({ ...o, ...p })), null, JSON.stringify(p));
   assert.equal(link.read(''), null); assert.equal(link.read('#x'), null); assert.deepEqual(link.read('#p=' + c), { puzzle: o }); assert.deepEqual(link.read('#p=abc'), { bad: true }); assert.deepEqual(link.read('#day=2026-12-30'), { day: '2026-12-30' }); assert.deepEqual(link.read('#day=2026-13-01'), { bad: true });
 });
 
@@ -52,6 +52,8 @@ test('每日同题：同一天题目固定，一年里几乎天天不同，材�
   const o = daily.setup('2026-12-30'); console.log('2026-12-30：', o.seed, o.deck.join(), o.first); assert.deepEqual([o.seed, o.deck.join(), o.first], [2116536581,'13,10,0,12,23,22,25,2,5',4]);
   /* 第四组图从 2027 年第一天进同题；在那之前的日子照旧只有三组。这一天的题目也写死。 */
   const last = daily.setup('2026-12-31'), next = daily.setup('2027-01-01'); assert.ok(last.deck.every(i => i < 27)); assert.ok(next.deck.some(i => i >= 27)); assert.deepEqual([next.seed, next.deck.join(), next.first], [3727274407, '17,10,7,24,30,2,23,34,19', 0]);
+  /* 第五组从 1 月 5 日起。前一天照旧只有四组。 */
+  assert.ok([1, 2, 3, 4].every(d => daily.setup(`2027-01-0${d}`).deck.every(i => i < 36))); assert.ok([5, 6, 7, 8, 9].every(d => daily.setup(`2027-01-0${d}`).deck.some(i => i >= 36)));
   for (const bad of ['2026-02-30', '2026-13-01', '2026-1-1', '1999-01-01', '', null, '2026-12-30x']) assert.equal(daily.valid(bad), false); assert.ok(daily.valid('2028-02-29'));
 });
 

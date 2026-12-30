@@ -220,29 +220,78 @@
       main: [rect(W, 8, 50, 24, 16), poly(B, 2, 52, 20, 36, 38, 52), rect(B, 17, 56, 7, 10), line(O, 3, 62, 64, 62, 92), line(O, 3, 70, 64, 72, 78, 66, 82), poly(W, 50, 50, 62, 44, 78, 52, 94, 68, 74, 67, 58, 64), line(W, 7, 55, 54, 50, 42, 60, 32, 56, 18), circle(W, 55, 16, 6), poly(B, 51, 13, 34, 20, 51, 20), circle(I, 54, 15, 1.6)] }
   ];
 
-  /* 混编：从三十六幅里挑九幅，一组出三幅，其余三组各两幅，先放进一对题材相近的，再补满并打乱。
+  /* 第五组，童话。近似对是“月下城堡”和“月下瓜车”：同样的月亮、星星和草坡，区别在路尽头停着什么。
+     南瓜车、蘑菇、豆茎、瓶子、飞毯、茶壶、姜饼人、天鹅都没有对应的印章。 */
+  const moonlit = [fill(I), bold(circle(W, 16, 18, 10)), ...stars([34, 10], [90, 12], [8, 44], [92, 46])];
+  const GROUP_5 = [
+    { key: '月下城堡', name: '月下城堡', things: '月亮 星 山 塔',
+      sky: moonlit,
+      land: [bold(poly(S, -10, 86, 14, 58, 34, 86)), rect(N, 0, 84, 100, 16), poly(W, 48, 86, 60, 86, 70, 100, 38, 100)],
+      main: [rect(W, 47, 28, 14, 30), rect(W, 30, 42, 14, 44), rect(W, 64, 42, 14, 44), rect(W, 42, 54, 24, 32), poly(O, 42, 30, 54, 6, 66, 30), poly(O, 26, 44, 37, 22, 48, 44), poly(O, 60, 44, 71, 22, 82, 44),
+        poly(B, 47, 86, 47, 72, ...arc(54, 72, 7, 8, 180, 360, 8), 61, 86), rect(I, 51, 38, 6, 9), rect(I, 34, 52, 6, 9), rect(I, 68, 52, 6, 9)] },
+    { key: '月下瓜车', name: '月下瓜车', things: '月亮 星 小路 灯',
+      sky: moonlit,
+      land: [rect(N, 0, 84, 100, 16), poly(W, 0, 90, 100, 87, 100, 95, 0, 98)],
+      main: [oval(O, 40, 56, 17, 22), oval(O, 72, 56, 17, 22), oval(O, 56, 56, 16, 24), line(B, 2, ...arc(56, 56, 13, 22, 100, 260, 10)), line(B, 2, ...arc(56, 56, 13, 22, -80, 80, 10)), rect(W, 49, 46, 14, 14), rect(I, 51, 48, 10, 10),
+        line(N, 5, 56, 34, 57, 26, 64, 22), line(N, 2.5, 64, 24, 74, 20, 80, 26, 76, 31), line(B, 4, 26, 66, 12, 70, 4, 64), circle(B, 36, 80, 11), circle(B, 76, 80, 11), circle(W, 36, 80, 6), circle(W, 76, 80, 6), circle(B, 36, 80, 2.5), circle(B, 76, 80, 2.5), line(B, 2, 13, 69, 13, 60), circle(O, 13, 56, 4.5)] },
+    { key: '蘑菇人家', name: '蘑菇人家', things: '树 房屋 炊烟',
+      sky: [fill(W), bold(line(S, 5, 75, 14, 71, 10, 76, 6, 73, 2))],
+      land: [rect(N, 0, 82, 100, 18), poly(W, 42, 88, 56, 88, 66, 100, 32, 100)],
+      main: [...tree(10, 82, 20, 46), rect(B, 70, 17, 10, 26), poly(S, 36, 52, 64, 52, 68, 88, 32, 88), poly(O, ...arc(50, 54, 40, 38, 180, 360, 20)), circle(W, 34, 40, 6), circle(W, 54, 28, 6), circle(W, 70, 45, 5), poly(B, 43, 88, 43, 70, ...arc(50, 70, 7, 8, 180, 360, 8), 57, 88),
+        rect(S, 86, 76, 6, 14), poly(O, ...arc(89, 77, 10, 10, 180, 360, 12))] },
+    { key: '豆茎入云', name: '豆茎入云', things: '云 山 房屋',
+      sky: [fill(W), ...[[26, 10, 11], [42, 6, 12], [60, 9, 12], [76, 11, 9]].map(p => bold(circle(S, ...p)))],
+      land: [bold(poly(I, -16, 84, 14, 52, 40, 84)), rect(O, 0, 82, 100, 18)],
+      main: [line(N, 7, ...Array.from({ length: 25 }, (_, i) => [+(50 + 9 * Math.sin(i * 0.45)).toFixed(1), 90 - i * 3]).flat()), oval(N, 34, 66, 12, 5, 25), oval(N, 70, 54, 12, 5, -25), oval(N, 32, 40, 11, 5, 25), oval(N, 66, 28, 11, 5, -25),
+        rect(S, 74, 70, 20, 16), poly(B, 69, 72, 84, 56, 99, 72), rect(I, 81, 76, 7, 10)] },
+    { key: '瓶中帆船', name: '瓶中帆船', things: '水 船 沙丘',
+      sky: [fill(O)],
+      land: [rect(I, 0, 26, 100, 12), rect(S, 14, 30, 22, 2.5), rect(S, 62, 32, 24, 2.5), poly(W, 0, 38, 40, 34, 100, 40, 100, 100, 0, 100)],
+      main: [poly(S, 14, 42, 62, 42, 74, 54, 90, 54, 90, 70, 74, 70, 62, 82, 14, 82, 7, 74, 7, 50), rect(B, 89, 53, 9, 18), poly(I, 7, 70, 70, 70, 74, 70, 62, 82, 14, 82, 7, 74), poly(B, 22, 64, 56, 64, 49, 74, 29, 74), line(B, 2.5, 39, 46, 39, 66), poly(O, 41, 46, 41, 61, 55, 61), poly(W, 36, 48, 36, 61, 24, 61)] },
+    { key: '飞毯掠沙', name: '飞毯掠沙', things: '月亮 沙丘 塔',
+      sky: [fill(S), bold(circle(W, 84, 16, 9))],
+      land: [poly(W, 0, 84, 30, 74, 62, 86, 100, 76, 100, 100, 0, 100)],
+      main: [poly(O, 6, 44, 28, 42, 52, 38, 72, 33, 88, 32, 96, 46, 78, 48, 58, 52, 34, 57, 14, 58), line(W, 2.5, 15, 44, 23, 57), line(W, 2.5, 80, 33, 87, 46), line(W, 2.5, 26, 48, 50, 45, 76, 40), ...[[6, 45, 1, 50], [10, 52, 5, 57], [14, 58, 9, 64], [88, 33, 94, 28], [92, 39, 98, 35], [95, 45, 99, 43]].map(q => line(O, 2, ...q)), poly(I, 40, 44, 45, 24, 54, 24, 60, 40), circle(W, 49, 17, 6.5), poly(B, 42, 15, 49, 7, 57, 15),
+        rect(B, 8, 76, 14, 16), poly(B, 6, 77, 7, 70, 15, 61, 23, 70, 24, 77), rect(B, 27, 66, 5, 26), poly(I, 25, 67, 29.5, 58, 34, 67)] },
+    { key: '林中茶壶', name: '林中茶壶', things: '太阳 树 炊烟',
+      sky: [fill(W), bold(circle(O, 84, 14, 8)), bold(line(S, 4, 30, 34, 24, 26, 31, 18, 25, 8))],
+      land: [rect(N, 0, 62, 100, 38)],
+      main: [...tree(8, 66, 18, 50), ...tree(94, 66, 16, 44), poly(B, 4, 84, 96, 84, 90, 92, 10, 92), poly(I, 36, 60, 28, 40, 34, 36, 46, 52, 44, 74), oval(I, 56, 64, 23, 20), line(I, 5, ...arc(76, 63, 14, 12, -100, 100, 12)), poly(S, 42, 48, ...arc(56, 48, 14, 9, 180, 360, 10)), circle(O, 56, 36, 4), circle(W, 50, 64, 3.5), circle(W, 62, 64, 3.5), circle(W, 56, 73, 3.5)] },
+    { key: '雪夜姜饼', name: '雪夜姜饼', things: '星 雪 树 小路',
+      sky: [fill(I), ...stars([16, 14], [32, 8], [72, 10], [88, 20], [90, 40], [8, 34])],
+      land: [poly(W, 0, 78, 40, 72, 100, 78, 100, 100, 0, 100), poly(S, 46, 75, 54, 75, 80, 100, 20, 100)],
+      main: [...tree(10, 82, 18, 38), ...tree(92, 82, 16, 30), line(O, 13, 26, 50, 50, 54, 74, 50), poly(O, 40, 46, 60, 46, 62, 72, 38, 72), line(O, 14, 45, 68, 37, 88), line(O, 14, 55, 68, 63, 88), circle(O, 50, 28, 17), circle(I, 44, 25, 2), circle(I, 56, 25, 2), line(W, 2.5, ...arc(50, 29, 8, 6, 160, 20, 6)), circle(W, 50, 54, 2.5), circle(W, 50, 64, 2.5), line(W, 2.5, 24, 45, 24, 55), line(W, 2.5, 76, 45, 76, 55), line(W, 2.5, 32, 85, 42, 88), line(W, 2.5, 58, 88, 68, 85)] },
+    { key: '天鹅戴冠', name: '天鹅戴冠', things: '太阳 山 水',
+      sky: [fill(S), bold(circle(O, 84, 18, 8))],
+      land: [bold(poly(N, 50, 64, 78, 34, 110, 64)), rect(I, 0, 62, 100, 38), rect(S, 10, 90, 26, 3), rect(S, 52, 94, 34, 3)],
+      main: [poly(W, 24, 66, 44, 60, 62, 48, 78, 52, 96, 46, 90, 66, 78, 80, 40, 82, 26, 76), line(S, 2, 48, 68, 66, 62, 84, 62), line(W, 9, 32, 70, 26, 63, 25, 56, 29, 49, 33, 42, 34, 34, 31, 27, 24, 24), circle(W, 24, 24, 7.5), poly(O, 18, 21, 6, 29, 20, 29), circle(I, 23, 23, 1.6), poly(O, 17, 16, 16, 5, 22, 10, 26, 3, 29, 10, 35, 6, 31, 17)] }
+  ];
+
+  /* 混编：从四十五幅里挑九幅，每组至多两幅，先放进一对题材相近的，再补满并打乱。
      编号 = 组 × 9 + 组内位置。CLASH 里的两幅会让某件电脑草案分不清，不同时出现。
-     图组代号 0、1、3、4 是四组固定的图，2 一直是混编，改动会认错以前的存档。
-     from 是从前几组里挑：只有三组图的时候每组三幅，那时出的同题要照原样重现，所以留着这一档。 */
-  const GROUPS = [GROUP_1, GROUP_2, GROUP_3, GROUP_4], ALL = GROUPS.flat(), MIXED = 2;
-  const CODES = [0, 1, 3, 4], fixed = group => GROUPS[CODES.indexOf(group)];
+     图组代号 0、1、3、4、5 是五组固定的图，2 一直是混编，改动会认错以前的存档。
+     from 是从前几组里挑：只有三组图时每组三幅，四组时一组三幅、其余各两幅，那时出的同题要照原样重现，所以留着这两档。 */
+  const GROUPS = [GROUP_1, GROUP_2, GROUP_3, GROUP_4, GROUP_5], ALL = GROUPS.flat(), MIXED = 2;
+  const CODES = [0, 1, 3, 4, 5], fixed = group => GROUPS[CODES.indexOf(group)];
   const TWINS = [[0, 1], [9, 10], [4, 15], [8, 16], [3, 11], [2, 13], [0, 12], [6, 10], [5, 14], [7, 9], [7, 17],
-    [20, 21], [18, 22], [22, 10], [23, 0], [23, 12], [24, 9], [25, 5], [25, 17], [26, 11]], CLASH = [[6, 17]];
+    [20, 21], [18, 22], [22, 10], [23, 0], [23, 12], [24, 9], [25, 5], [25, 17], [26, 11]], CLASH = [[24, 41], [6, 17]];
   const NEW_TWINS = [[27, 28], [27, 9], [28, 10], [29, 25], [29, 5], [30, 24], [31, 8], [31, 16], [32, 14], [33, 4], [34, 13], [34, 2], [35, 15], [35, 26]];
+  const FAIRY_TWINS = [[36, 37], [36, 10], [37, 18], [38, 7], [39, 21], [40, 11], [41, 3], [41, 8], [42, 38], [43, 24], [43, 32], [44, 35], [44, 26]];
   /* 画里最显眼、印章盒里却没有章的东西。只用来念画面，不参与电脑比对，也不改 things，免得盖章的规则跟着变。 */
   const ALSO = { 麦田风车: '风车', 沙丘驼影: '骆驼', 水岸风车: '两座风车', 绿洲歇驼: '骆驼', 雨夜撑伞: '雨伞', 纸鸢越岭: '纸鸢', 气球越岭: '热气球', 列车过桥: '列车', 院中雪人: '雪人', 窗外竹影: '窗', 鲸游晴海: '鲸',
-    屋脊花猫: '花猫', 屋脊夜枭: '猫头鹰', 竹影锦鲤: '锦鲤', 冰原企鹅: '企鹅', 沙滩海龟: '海龟', 雪林小鹿: '小鹿', 麦地白兔: '白兔', 雁过秋山: '雁群', 水乡白鹭: '白鹭' };
+    屋脊花猫: '花猫', 屋脊夜枭: '猫头鹰', 竹影锦鲤: '锦鲤', 冰原企鹅: '企鹅', 沙滩海龟: '海龟', 雪林小鹿: '小鹿', 麦地白兔: '白兔', 雁过秋山: '雁群', 水乡白鹭: '白鹭',
+    月下城堡: '城堡', 月下瓜车: '南瓜马车', 蘑菇人家: '蘑菇', 豆茎入云: '豆茎', 瓶中帆船: '玻璃瓶', 飞毯掠沙: '飞毯', 林中茶壶: '茶壶', 雪夜姜饼: '姜饼人', 天鹅戴冠: '天鹅' };
   ALL.forEach(s => { s.also = ALSO[s.key] || ''; });
   const sight = s => '画面有' + (s.also ? [s.also] : []).concat(s.things.split(' ')).join('、');
   const side = i => Math.floor(i / 9);
   function deal(seed, from = GROUPS.length) {
     let st = seed >>> 0;
     const roll = () => { const r = G.rng.next(st); st = r.state; return r.value; };
-    const twins = from < 4 ? TWINS : TWINS.concat(NEW_TWINS), deck = twins[Math.floor(roll() * twins.length)].slice();
-    const extra = from < 4 ? -1 : Math.floor(roll() * from), room = g => (from < 4 || g === extra ? 3 : 2);
+    const twins = TWINS.concat(from < 4 ? [] : NEW_TWINS, from < 5 ? [] : FAIRY_TWINS), deck = twins[Math.floor(roll() * twins.length)].slice();
+    const extra = from === 4 ? Math.floor(roll() * from) : -1, room = g => (from < 4 || g === extra ? 3 : 2);
     const rest = G.rng.shuffle(ALL.slice(0, from * 9).map((_, i) => i), Math.floor(roll() * 4294967296)).list;
     rest.forEach(i => {
-      if (deck.includes(i) || deck.filter(k => side(k) === side(i)).length >= room(side(i))) return;
+      if (deck.length === 9 || deck.includes(i) || deck.filter(k => side(k) === side(i)).length >= room(side(i))) return;
       if (!CLASH.some(p => p.includes(i) && p.some(k => deck.includes(k)))) deck.push(i);
     });
     return G.rng.shuffle(deck, Math.floor(roll() * 4294967296)).list;
@@ -256,7 +305,7 @@
     return last.wall;
   }
 
-  /* 图墙上第 i 幅在三十六幅里的编号，以及反过来查它在哪组第几幅。跨局记录用编号，换了图墙也认得。 */
+  /* 图墙上第 i 幅在四十五幅里的编号，以及反过来查它在哪组第几幅。跨局记录用编号，换了图墙也认得。 */
   const idAt = (group, deck, i) => (group === MIXED ? deck[i] : CODES.indexOf(group) * 9 + i);
   const spotOf = id => ({ group: CODES[side(id)], at: id % 9 });
 
@@ -274,5 +323,5 @@
   const svg = s => draw(shapes(s), 'scene');
 
   G.shape = { rect, circle, poly, line, arc, draw };
-  G.scenes = { COLORS, groups: GROUPS, CODES, MIXED, TWINS: TWINS.concat(NEW_TWINS), CLASH, ALL, deal, wallOf, idAt, spotOf, shapes, sight, svg };
+  G.scenes = { COLORS, groups: GROUPS, CODES, MIXED, TWINS: TWINS.concat(NEW_TWINS, FAIRY_TWINS), CLASH, ALL, deal, wallOf, idAt, spotOf, shapes, sight, svg };
 })(globalThis);
