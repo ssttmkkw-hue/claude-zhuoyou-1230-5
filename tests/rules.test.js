@@ -354,3 +354,13 @@ test('合拢的绳：第四点落在起点上，合拢处带 both 一起动，�
   assert.ok(turn < 55, '接口转了 ' + turn + ' 度');
   const s = tools.TOOLS[3]; let q = s.edit(s.empty(), { op: 'put', i: 2, x: 50, y: 50 }).data; q = s.edit(q, { op: 'turn', i: 2, by: 45 }).data; assert.equal(q[2].r, 45); q = s.edit(q, { op: 'turn', i: 2, by: 45 }).data; assert.equal(q[2].r, 0);
 });
+
+test('开局种子：同一局里没有同图同材料；同种子结果不变；同图配别的材料仍会出现', () => {
+  let again = 0;
+  for (const mode of ['versus', 'duo', 'trio']) for (const len of [3, 5]) for (let k = 0; k < 120; k++) {
+    const first = k % 5, seed = rules.freshSeed(k * 104729, { mode, len, first }); assert.equal(rules.freshSeed(k * 104729, { mode, len, first }), seed); assert.equal(rules.freshSeed(seed, { mode, len, first }), seed);
+    const s = rules.newGame({ seed, mode, id: 1, len, first }), all = []; for (let r = 0; r < len; r++) rules.targetsOf(s, r).forEach((t, seat) => all.push([t, rules.toolOf(seat, r, first)]));
+    assert.equal(new Set(all.map(String)).size, all.length); if (new Set(all.map(x => x[0])).size < all.length) again++; assert.deepEqual(rules.restore(JSON.stringify(s)), s);
+  }
+  assert.ok(again > 300);
+});

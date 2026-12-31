@@ -72,3 +72,14 @@ test('逐样对照：每件都有话说，框在画布内，说没说造出来�
   const boat = scenes.ALL.find(s => s.key === '夜渡小舟'), ids = ['船', '灯', '水'].map(x => tools.STAMPS.indexOf(x)), got = words.steps(4, ids, boat);
   assert.deepEqual(got.map(x => x.theirs.length), [2, 1, 0]);
 });
+
+test('电脑的理由与逐样对照不打架：对照说没对上的，不说认出了、出来了；对照说对上的，不说还没有', () => {
+  let part = 0, n = 0; const near = d => d.map(it => it && ({ ...it, x: Math.max(20, Math.min(80, it.x + 9)), y: Math.max(20, Math.min(80, it.y - 7)) }));
+  scenes.ALL.forEach((s, id) => [1, 2, 3].forEach(t => drafts.of(s, t, home(id).wall, 6).forEach(d => [d, t === 1 ? d.map(c => c.map((p, k) => [Math.min(98, p[0] + 9), Math.max(2, p[1] - 7)].concat(p.slice(2)))) : near(d)].forEach(w => {
+    const steps = words.steps(t, w, s), off = steps.filter(x => !x.ok && !x.half).map(x => x.text.split('，')[0]), on = steps.filter(x => x.ok).map(x => x.text.split('，')[0]);
+    off.forEach(name => { n++; assert.equal(words.made(t, w, s, name), false); }); on.forEach(name => assert.equal(words.made(t, w, s, name), true));
+    [ai.eyeOf(1, 0), ai.eyeOf(2, 0), ai.eyeOf(1, 1), ai.eyeOf(2, 1)].forEach(eye => { const a = words.advice(t, w, s, eye); off.forEach(name => assert.ok(!a.includes(name + '出来了'), a)); on.forEach(name => assert.ok(!a.includes(name + '还没有'), a)); });
+    for (let z = 0; z < 9; z++) { const name = words.like(t, w, s, z); if (name && off.includes(name)) part++; }
+  }))));
+  assert.ok(n > 100 && part > 20);
+});

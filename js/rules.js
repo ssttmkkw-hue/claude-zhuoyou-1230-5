@@ -44,6 +44,16 @@
   const toolOf = (seat, round, first = 0) => (seat + round + first) % TOOLS.length;
   /* 练习可以自己挑一幅 goal，五种材料都造它；对局一律从袋里抽。 */
   const targetOf = (s, seat, round) => (s.goal === null ? s.bag[round * players(s) + seat] : s.goal);
+  /* 一局里不让同一幅图配同一种材料出现两次，免得照抄上一轮的造法。同一幅配别的材料照旧可以。
+     从 seed 往下找第一个合格的种子；开局前用，局面本身仍只由种子推出，旧种子与同题不受影响。 */
+  function freshSeed(seed, { mode, len, first = 0 }) {
+    const n = PLAYERS[mode], total = len * n;
+    for (let k = 0; k < 400; k++) {
+      const at = (seed + k * 7919) >>> 0, seen = makeBag(at).tokens.slice(0, total).map((t, i) => t * TOOLS.length + toolOf(i % n, Math.floor(i / n), first));
+      if (new Set(seen).size === total) return at;
+    }
+    return seed >>> 0;
+  }
   const freshRound = () => ({ works: [], guesses: [] });
   const noPicks = s => Array(players(s)).fill(null);
 
@@ -201,5 +211,5 @@
     }
   }
 
-  G.rules = { GROUPS, SCENES, CELLS, COPIES, ROUNDS, LENGTHS, LIMITS, GOALS, HUMANS, SEATS, isDay, coord, makeBag, newGame, players, isBot, botTurn, lotOf, toolOf, targetsOf, apply, scoreRound, resultOf, totals, team, ranking, view, restore };
+  G.rules = { GROUPS, SCENES, CELLS, COPIES, ROUNDS, LENGTHS, LIMITS, GOALS, HUMANS, SEATS, isDay, coord, makeBag, freshSeed, newGame, players, isBot, botTurn, lotOf, toolOf, targetsOf, apply, scoreRound, resultOf, totals, team, ranking, view, restore };
 })(globalThis);

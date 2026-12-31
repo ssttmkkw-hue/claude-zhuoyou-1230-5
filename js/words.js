@@ -49,7 +49,9 @@
   function advice(tool, data, scene, eye, rival) {
     if (tool === BRICK) return bricks(data, scene, eye, rival);
     if (tool === STAMP) return stamps(data, scene, eye);
-    const list = covers(tool, data, scene, eye), good = list.filter(e => e.cover >= SEEN)[0], lack = list.filter(e => e.cover < UNSEEN).sort((a, b) => b.w * (1 - b.cover) - a.w * (1 - a.cover))[0];
+    /* 逐样对照按整样东西判断，这里只看它看得见的几格；说法不能和那边相反，所以两边都不反对才说。 */
+    const whole = eye ? new Map(covers(tool, data, scene).map(e => [e.name, e.cover])) : null, all = e => (whole && whole.has(e.name) ? whole.get(e.name) : e.cover);
+    const list = covers(tool, data, scene, eye), good = list.filter(e => e.cover >= SEEN && all(e) >= UNSEEN)[0], lack = list.filter(e => e.cover < UNSEEN && all(e) < SEEN).sort((a, b) => b.w * (1 - b.cover) - a.w * (1 - a.cover))[0];
     const w = worst(tool, data, scene, eye), place = pieces.PLACES[w.zone] + '格';
     if (lack) return good ? `${good.name}出来了，${lack.name}还没有。` : `${lack.name}还没有，先把它造出来。`;
     if (w.stray) return `${good ? good.name + '出来了，' : ''}${place}有摆偏或多出来的东西。`;
@@ -62,6 +64,9 @@
     const best = [...map].sort((a, b) => b[1] - a[1])[0];
     return best && best[1] > 0 ? best[0] : null;
   }
+
+  /* 这样东西整个看来有没有造出来，与逐样对照同一把尺。只像了一角的，不能说“认出了”。 */
+  const made = (tool, data, scene, name) => tool === BRICK || covers(tool, data, scene).every(e => e.name !== name || e.cover >= UNSEEN);
 
   /* ---------- 揭晓时逐样对照 ---------- */
   /* 印章的名目对应图里的哪样东西。水、小路、沙丘没有单独标位置，只说画里有。 */
@@ -95,5 +100,5 @@
     const n = list.filter(s => s.ok).length;
     return tool === STAMP ? `三枚章里有 ${n} 枚画里真有` : `${list.length} 样东西，对上 ${n} 样`;
   }
-  G.words = { covers, worst, advice, like, steps, tally };
+  G.words = { covers, worst, advice, like, made, steps, tally };
 })(globalThis);

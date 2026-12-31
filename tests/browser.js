@@ -592,8 +592,20 @@ async function main() {
       done(`同题对决：三人 ${t3.join('、')}，两人 ${t2.join('、')}，遮屏、续玩、限时、分数逐条相符，坏存档不采用，不碰别的存档`);
     }
 
+    /* 没被认出的作品：从比对弹层拿去改，再让电脑认；原局、原图墙与成绩不动。 */
+    if (!ONLY || ONLY === '390' || ONLY === 'mend') { shotSize = 'mend'; await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      await load(); await js('localStorage.clear()'); await load(); await sleep(400);
+      const raw = await js(`(()=>{const{rules,scenes,ai}=JG,deck=scenes.deal(7),w=scenes.wallOf(2,deck);let s=rules.newGame({seed:rules.freshSeed(7,{mode:'versus',len:3,first:1}),mode:'versus',id:5,group:2,deck,len:3,first:1,level:1});
+        const go=a=>{const r=rules.apply(s,{id:s.id,seat:s.seat,seq:s.seq,...a});if(!r.ok)throw new Error(r.error);s=r.state};s={...s,draft:[[[4,96],[10,90],[16,96],[30,96]],[]]};go({type:'seal'});
+        while(s.phase!=='reveal'){if(rules.botTurn(s))go(ai.move(rules.view(s,s.seat),w,rules.lotOf(s,s.round,s.seat)));else{[1,2].forEach(of=>go({type:'pick',of,at:0}));go({type:'lock'})}}
+        const raw=JSON.stringify(s);localStorage.setItem('jiuge-zaojing:session',raw);return raw})()`), was = JSON.parse(raw);
+      await load(); await sleep(400); await tap('[data-act=resume]'); await sleep(450); assert.match(await text('h1'), /第 1 轮揭晓/); await tap('.result.on .miss [data-why]'); await layout('比对与再改'); assert.equal(await text('[data-mend]'), '改一改，再让电脑认一次'); await shot('why'); await tap('[data-mend]'); await sleep(450);
+      const now = JSON.parse(await js(`localStorage.getItem('jiuge-zaojing:session:solo')`)); assert.deepEqual([now.mode, now.goal, now.first, now.level, now.brain, now.deck, now.draft], ['solo', was.bag[0], 1, 1, was.brain, was.deck, was.rounds[0].works[0]]); await layout('带来接着改', true); await shot('edit');
+      await tap('.seal'); await tap('[data-yes]'); await sleep(450); assert.match(await text('h1'), /已封存/); await tap('[data-act=redo]'); await sleep(450); assert.equal(await js(`localStorage.getItem('jiuge-zaojing:session')`), raw);
+      await load(); await sleep(400); await tap('[data-act=resume]'); await sleep(450); assert.match(await text('h1'), /第 1 轮揭晓/); assert.equal(await js(`localStorage.getItem('jiuge-zaojing:session')`), raw); done('没认出的作品拿去练习里改，图墙、眼力与作品都带过去，原局不动'); }
+
     /* 有弱项时练习先推荐它；清空后不再推荐；旧存档里的骆驼章照样显示。 */
-    if (!['wide', 'team', 'link', 'lean', 'duel'].includes(ONLY)) { shotSize = 'other'; await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+    if (!['wide', 'team', 'link', 'lean', 'duel', 'mend'].includes(ONLY)) { shotSize = 'other'; await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
       await load(); await js(`localStorage.setItem('jiuge-zaojing:record',JSON.stringify({works:[{k:'1.0',t:2,s:0,h:0},{k:'2.0',t:2,s:1,h:1},{k:'3.0',t:0,s:1,h:2}],guesses:[{k:'1.0.1',t:0,s:9,g:10},{k:'2.0.1',t:0,s:10,g:9},{k:'3.0.1',t:0,s:3,g:3}],games:[{k:'1',score:12,rank:1,len:5}]}))`); await load(); await sleep(400);
       await tap('[data-act=solo]'); assert.match(await text('.materials .weak'), /棍石.+建议先练/); assert.match(await text('#solo .note'), /建议先练棍石：4 次里认出 1 次/); await layout('推荐弱项'); await shot('solo-weak'); await tap('[data-solo=record]'); await layout('有记录'); await shot('record-full'); assert.match(await text('.mixups'), /雪夜小屋雪夜古塔去辨析看混 2 次/);
       await tap('[data-mix="9,10"]'); await sleep(450); await drillTest(); assert.match(await text('.aim'), /雪夜古塔/); await tap('[data-solo=record]'); await tap('[data-wipe]'); await layout('清空确认'); await tap('[data-yes]'); assert.match(await text('#record'), /还没有记录/); await tap('#record [data-close]'); await tap('[data-act=solo]'); assert.equal(await js(`document.querySelectorAll('.weak').length`), 0); await tap('[data-solo="4"]'); await sleep(450);

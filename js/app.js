@@ -77,7 +77,9 @@
     if (h) h.focus({ preventScroll: true });
   }
   function start(opts) {
-    game = rules.newGame(Object.assign({ level, id: Math.max(Date.now(), ...Object.values(slots).map(s => (s ? s.id + 1 : 0))) }, opts));
+    const { draft, ...rest } = opts;   // draft 是带进来接着改的作品
+    game = rules.newGame(Object.assign({ level, id: Math.max(Date.now(), ...Object.values(slots).map(s => (s ? s.id + 1 : 0))) }, rest));
+    if (draft) game = Object.assign({}, game, { draft });
     persist();
     enter();
     if (game.mode === 'versus' && game.len < ROUNDS) toast(`这局你依次用${kitOf(0, game.len, game.first).join('、')}`);
@@ -126,7 +128,7 @@
   const askEl = makeDialog('ask', '请确认');
   const wallEl = makeDialog('wall', '图墙');
   const whyEl = makeDialog('why', '电脑的比对过程');
-  whyEl.addEventListener('click', e => { if (e.target.closest('[data-close]')) whyEl.close(); });
+  whyEl.addEventListener('click', e => { const m = e.target.closest('[data-mend]'); if (m) { const at = m.dataset.mend.split(',').map(Number); whyEl.close(); return mend(...at); } if (e.target.closest('[data-close]')) whyEl.close(); });
 
   const hintEl = makeDialog('hint', '极简挑战的提示');
   hintEl.addEventListener('click', e => { const b = e.target.closest('button'); if (b) lean.hint(b); });
@@ -482,6 +484,7 @@
     if (a.score < 0.2) return `${eye.name}，那里几乎没有东西可认，勉强选了${wall()[a.at].name}。`;
     const place = pieces.PLACES[x.zone] + '格', part = words.like(tool, x.data, wall()[a.at], x.zone);
     if (tool === 0) return `${eye.name}，${part}${x.hit ? '最' : '更'}贴近${wall()[a.at].name}。${close}。`;
+    if (x.hit && part && !words.made(tool, x.data, wall()[a.at], part)) return `${eye.name}，${part}没有造全，但${place}那一截有几分像，猜对了${wall()[a.at].name}。${close}。`;
     return `${eye.name}，${x.hit ? `认出了${place}的${part || '形状'}` : `把${place}看成了${wall()[a.at].name}${part ? `的${part}` : ''}`}。${close}。`;
   }
   /* 认错时再给一句照着改的话：用它的眼光看，正确答案里哪样有了、哪样还缺。 */
@@ -545,6 +548,7 @@
       <p>${reason(r)}${adviceHTML(r)}</p>
       <ol class="sims">${rows.map(o => `<li>${scenes.svg(wall()[o.at])}<span>${title(o.at)}${o.at === r.target ? '<small>正确答案</small>' : ''}${r.tool === 4 ? `<small class="marks">${o.shared.length ? '对上' + things(o.shared) : '一枚也没对上'}${o.missing.length ? '，缺' + things(o.missing) : ''}</small>` : `${o.whole ? `<small class="marks">按整幅比；只${r.eye.name} ${(o.score * 100).toFixed(1)}%</small>` : ''}<i style="width:${pct((o.whole || o).score)}"></i>`}</span><b>${r.tool === 4 ? `${o.shared.length} 枚` : ((o.whole || o).score * 100).toFixed(1) + '%'}</b></li>`).join('')}</ol>
       <p class="note">${r.tool === 4 ? `印章没有位置，不分上下三格。${name(by)}看重${r.eye.key === 'high' ? '太阳、月亮、星、云、山、雪、炊烟' : '水、树、桥、房屋、灯这些地上的东西'}，别的章只算一点点，看重的对上越多、缺得越少，就越靠前。` : `暗下去的部分它不看或看得很轻。${r.x.second ? '拿不准的几幅改按整幅的相似度排。' : ''}相似度由图形算出，只用来排先后，不是猜对的把握。`}</p>`;
+    if (scored() && game.phase === 'reveal' && round === game.round && !r.x.hit && !rules.isBot(game, seat)) whyEl.insertAdjacentHTML('beforeend', `<button class="btn main wide" data-mend="${round},${seat}">改一改，再让电脑认一次</button>`);
     whyEl.showModal();
   }
   function roundHTML(round) {
@@ -647,16 +651,22 @@
   /* ---------- 点按 ---------- */
   function begin(mode, o = {}) {
     const group = o.group === undefined ? choice : o.group, len = mode === 'solo' ? ROUNDS : o.len || LENGTHS[quick];
+    const first = o.first !== undefined ? o.first : len < ROUNDS ? newSeed() % TOOLS.length : 0;
     const go = () => start({
-      mode, group, len, goal: o.goal === undefined ? null : o.goal, seed: o.seed === undefined ? newSeed() : o.seed,
+      mode, group, len, first, goal: o.goal === undefined ? null : o.goal, seed: o.seed === undefined ? rules.freshSeed(newSeed(), { mode, len, first }) : o.seed,
       coop: o.coop === undefined ? !!coop : o.coop, limit: o.limit === undefined ? LIMITS[limit] : o.limit,
       deck: group === MIXED ? o.deck || scenes.deal(newSeed()) : null,
-      first: o.first !== undefined ? o.first : len < ROUNDS ? newSeed() % TOOLS.length : 0,
       ...(o.day && { day: o.day, level: o.level, brain: o.brain })
     });
     const old = slots.play;
     if (mode === 'solo' || o.day || !old || old.phase === 'end') return go();   // 练习与同题另存，不碰对局
     ask({ head: '放弃进行中的这局？', body: `<p>${progress(old)}。已造好的作品和分数会清掉。</p>`, no: '留着', yes: '开新局', onYes: go });
+  }
+  /* 没被认出的作品拿到练习里接着改，图墙、眼力、比对方法都与原局相同。原局另存，成绩不动。 */
+  function mend(round, seat) {
+    const g = game, tool = toolAt(seat, round), draft = g.rounds[round].works[seat];
+    start({ mode: 'solo', level: g.level, brain: g.brain, group: g.group, deck: g.deck, len: ROUNDS, first: tool, goal: rules.targetsOf(g, round)[seat], seed: newSeed(), draft });
+    toast('在练习里改，原来的成绩不变。改完回首页接着打');
   }
   /* 多人开局先看一眼：几轮，各人会轮到哪些材料。材料按席位和轮次定，本来就公开。 */
   const lobbyEl = makeDialog('lobby', '多人开局');
