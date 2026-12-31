@@ -56,3 +56,19 @@ test('识别率：五种材料粗看都在七成五到九成三之间，彼此�
     if (!level) { assert.ok(Math.min(...rate) > 0.75 && Math.max(...rate) < 0.93); assert.ok(Math.max(...rate) - Math.min(...rate) < 0.15); }
   });
 });
+
+test('逐样对照：每件都有话说，框在画布内，说没说造出来与比对一致', () => {
+  const inside = b => b.length === 4 && b[0] >= 0 && b[1] >= 0 && b[2] <= 100.01 && b[3] <= 100.01 && b[0] < b[2] && b[1] < b[3]; let n = 0;
+  scenes.groups.forEach(w => w.forEach(s => [0, 1, 2, 3, 4].forEach(t => drafts.of(s, t, w, true, true, true).forEach(d => {
+    const list = words.steps(t, d, s); n++;
+    assert.ok(list.length >= 1 && list.length <= 5, s.name + t); assert.ok(words.tally(t, list));
+    list.forEach(x => { assert.ok(x.mine.length && x.mine.every(inside)); assert.ok(x.theirs.every(inside)); assert.doesNotMatch(x.text, /undefined|null|NaN/); if (t !== 4) assert.equal(x.theirs.length, 1); });
+    if (t === 0) assert.ok(list.every(x => x.ok === null));
+    if (t === 4) list.forEach((x, i) => assert.equal(x.ok, s.things.split(' ').includes(tools.STAMPS[d[i]])));
+    if (t > 0 && t < 4) { const c = words.covers(t, d, s); list.forEach((x, i) => assert.equal(x.ok, c[i].cover >= 0.5)); }
+  }))));
+  assert.equal(n, 450);
+  /* 印章指到的地方确是那样东西：船不会指到灯，塔不会没着落。 */
+  const boat = scenes.ALL.find(s => s.key === '夜渡小舟'), ids = ['船', '灯', '水'].map(x => tools.STAMPS.indexOf(x)), got = words.steps(4, ids, boat);
+  assert.deepEqual(got.map(x => x.theirs.length), [2, 1, 0]);
+});

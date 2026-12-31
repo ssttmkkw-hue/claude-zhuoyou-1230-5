@@ -310,3 +310,16 @@ dialog > * + * { margin-top: 10px; }
 .clue { min-height: 3em; text-align: center; text-wrap: balance; } .clue b { display: block; } .clue .hit { color: #1f5b2a; } .clue .miss { color: #a03c1f; } .drill.ask .btn.main { margin-top: auto; }
 .drill .card:disabled { color: inherit; } .drill .card.mine { color: #fff; }
 .drillwrong { list-style: none; padding: 0; display: grid; gap: 8px; } .drillwrong li { display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: center; font-size: 14px; } .drillwrong strong { display: block; font: 700 17px/1.4 var(--serif); } .drillwrong .brick b { display: none; }
+
+/* 第 15 轮续：原景铺到台面上对照，高屏放大缩略图；揭晓逐样对照 */
+.build .target { grid-template-columns: clamp(72px, 100dvh - 274px - min(100vw - 24px, 436px) - env(safe-area-inset-top) - env(safe-area-inset-bottom), 116px) minmax(0, 1fr); }
+.target[aria-pressed="true"] { border-color: var(--ink); background: #fff; }
+.editor { position: relative; }
+.peek { position: absolute; z-index: 2; padding: 4px; border: 0; border-radius: 6px; background: var(--ink); overflow: hidden; } .peek .scene { height: 100%; } .peek > * { pointer-events: none; }
+.peek .guide { stroke: #20302e80; } .peek span { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 2px 10px; border-radius: 4px; background: var(--ink); color: #fff; font-size: 13px; white-space: nowrap; }
+.toured { display: grid; gap: 8px; } .toured figure { position: relative; }
+.beam { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; border-radius: 4px; pointer-events: none; } .beam .shade { fill: #14201e; opacity: .62; } .beam .ring { fill: none; stroke: #ffd76a; stroke-width: 1.6; }
+.tour { display: grid; grid-template-columns: 1fr 104px; gap: 8px; align-items: center; } .tour p { font-size: 14px; color: var(--soft); text-wrap: balance; } .tour .btn { padding: 0 4px; font-size: 14px; }
+.tour .hit { color: #1f5b2a; font-weight: 600; } .tour .miss { color: #a03c1f; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) { .beam { animation: rise .2s; } .unveil .tour { animation: rise .3s calc(var(--d) + .5s) backwards; } }
+@media (min-width: 1180px) and (min-height: 560px) { .build:not(.lesson) > .target { grid-template-columns: 1fr; } }

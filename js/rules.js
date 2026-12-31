@@ -15,7 +15,7 @@
   const PLAYERS = { solo: 1, versus: 3, duo: 3, trio: 3 };
   const HUMANS = { solo: 1, versus: 1, duo: 2, trio: 3 };
   const LEVELS = 2;           // 电脑的眼力档位
-  const BRAINS = 4;           // 电脑比对方法的代数，见 ai.js；开局时定下，旧局照旧法走完
+  const BRAINS = 5;           // 电脑比对方法的代数，见 ai.js；开局时定下，旧局照旧法走完
   const LIMITS = [0, 60, 120, 180];   // 多人同机每件造景限时几秒，0 是不限。裁判只记约定，计时归界面
   /* 合作时拿一、二、三颗星要猜中几次，按轮数分，每行依次是粗看、细看、三人同机（没有电脑）。
      由 tests/goals.js 模拟得来，改了草案、场景或比对方法就重算：猜对六成的人约一半能拿到一颗，七成五的人约一半拿两颗，九成的人才常拿三颗。 */

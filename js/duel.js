@@ -100,7 +100,7 @@
   function buildHTML() {
     const at = g.goals[g.round], s = wallOf(g)[at];
     return `<header class="bar"><button class="btn" data-act="home">首页</button><h1 tabindex="-1">${SEATS[g.seat]}，第 ${g.round + 1} / ${LEN} 轮${g.limit ? '<small class="clock" role="timer"></small>' : `<small class="tally">${tally()}</small>`}</h1><button class="btn" data-duel="wall">图墙</button></header>
-      <button class="target" data-duel="zoom" aria-label="大家都造 ${coord(at)} ${s.name}，${scenes.sight(s)}，放大查看">${scenes.svg(s)}<span><small>大家都造这幅，点开放大</small><strong>${title(at)}</strong><small><b>${tool().name}</b>　<span class="say">${tool().tip}</span></small></span></button>
+      <button class="target" data-duel="zoom" aria-label="大家都造 ${coord(at)} ${s.name}，${scenes.sight(s)}，${tool().key === 'stamp' ? '放大查看' : '铺到台面上对照'}">${scenes.svg(s)}<span><small>大家都造这幅，${tool().key === 'stamp' ? '点开放大' : '点图对照'}</small><strong>${title(at)}</strong><small><b>${tool().name}</b>　<span class="say">${tool().tip}</span></small></span></button>
       <div class="editor"></div>
       <button class="btn main seal" data-duel="seal"></button>`;
   }

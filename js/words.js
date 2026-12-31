@@ -62,5 +62,38 @@
     const best = [...map].sort((a, b) => b[1] - a[1])[0];
     return best && best[1] > 0 ? best[0] : null;
   }
-  G.words = { covers, worst, advice, like };
+
+  /* ---------- 揭晓时逐样对照 ---------- */
+  /* 印章的名目对应图里的哪样东西。水、小路、沙丘没有单独标位置，只说画里有。 */
+  const ALIKE = {
+    太阳: /太阳|落日/, 月亮: /月亮/, 星: /星/, 云: /云/, 山: /山|峰/, 雪: /雪/, 炊烟: /烟$|热气/, 树: /树|芦苇/, 竹: /竹/, 麦穗: /麦穗|梯田/,
+    桥: /桥/, 船: /船(?!头的灯)|帆/, 房屋: /屋|房子|楼|风车|叶片/, 塔: /塔/, 灯: /灯/
+  };
+  const MOST = 5, PRINTS = [[0, 0, 50, 50], [50, 0, 100, 50], [0, 50, 100, 100]], CELL = 100 / 3;
+  const boxOf = p => p.slice(1), size = b => (b[2] - b[0]) * (b[3] - b[1]);
+  const lap = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+  const cellBox = z => [z % 3 * CELL, Math.floor(z / 3) * CELL, (z % 3 + 1) * CELL, (Math.floor(z / 3) + 1) * CELL];
+  /* 一步看一样东西：{ mine 作品上的框, theirs 原景上的框, ok 对上没有（彩砖不判）, half 有个大概, text }。 */
+  function steps(tool, data, scene) {
+    const list = parts.PARTS[scene.key] || [];
+    if (tool === STAMP) return data.map((i, k) => {
+      const t = tools.STAMPS[i], ok = scene.things.split(' ').includes(t), theirs = ok && ALIKE[t] ? list.filter(p => ALIKE[t].test(p[0])).map(boxOf) : [];
+      return { mine: [PRINTS[k]], theirs, ok, text: ok ? `${t}，画里有` : `${t}，画里没有` };
+    });
+    if (tool === BRICK) return list.slice().sort((a, b) => size(boxOf(b)) - size(boxOf(a))).slice(0, MOST).map(p => {
+      const b = boxOf(p), over = data.map((_, z) => lap(b, cellBox(z))), top = Math.max(...over), cells = over.map((v, z) => z).filter(z => over[z] === top || over[z] > CELL * CELL * 0.4);
+      return { mine: cells.map(cellBox), theirs: [b], ok: null, text: `${p[0]}，${cells.length > 1 ? `${cells.length} 格` : pieces.PLACES[cells[0]] + '格'}用了${[...new Set(cells.map(z => tools.BRICKS[data[z]].name))].join('、')}` };
+    });
+    return covers(tool, data, scene).slice(0, MOST).map(e => {
+      const b = boxOf(list.find(p => p[0] === e.name)), ok = e.cover >= SEEN;
+      return { mine: [b], theirs: [b], ok, text: `${e.name}，${ok ? '对上了' : e.cover < UNSEEN ? '没对上' : '有个大概'}`, half: !ok && e.cover >= UNSEEN };
+    });
+  }
+  /* 看完一遍的总结。 */
+  function tally(tool, list) {
+    if (tool === BRICK) return '彩砖只有颜色，对上大块就行';
+    const n = list.filter(s => s.ok).length;
+    return tool === STAMP ? `三枚章里有 ${n} 枚画里真有` : `${list.length} 样东西，对上 ${n} 样`;
+  }
+  G.words = { covers, worst, advice, like, steps, tally };
 })(globalThis);

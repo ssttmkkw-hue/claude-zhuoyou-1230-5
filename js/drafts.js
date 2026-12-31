@@ -292,18 +292,28 @@
     屋脊夜枭: [[[52, 71, 0], [95, 40, 0], [58, 32, 0], [82, 60, 0], [21, 24, 0], [61, 51, 0]], [[54, 79, 0], [92, 40, 0], [60, 26, 0], [84, 59, 0], [20, 24, 0], [60, 59, 0]]],
     列车过桥: [[[27, 56, 165], [75, 45, 15], [88, 67, 0], 0, [58, 18, 0], [40, 61, 0]], [[27, 58, 165], [94, 59, 0], [83, 60, 0], 0, [59, 18, 0], [42, 60, 0]]]
   };
-  function of(scene, tool, wall, bent, tuned) {
+  /* 第五代再换四份：原来的只有三到五成认得出。先照着原景构图，再小幅挪动，看上去仍像那样东西。写法与上面各处相同，彩砖是九格的颜色。 */
+  const LATE = {
+    雪山晨光: { 3: [[[44, 70, 0], 0, [29, 52, 45], [72, 29, 0], [13, 16, 0], [76, 58, 0]], [0, [80, 79, 0], [31, 52, 45], [73, 30, 0], [13, 16, 0], [72, 58, 0]]] },
+    竹影锦鲤: { 2: [{ s: [[16, 53, 90], [59, 30, 15], [59, 64, 150], [88, 36, 90]], o: [[73, 46]] }, { s: [[24, 42, 30], [24, 57, 150], [55, 64, 135], [88, 33, 90]], o: [[74, 46], [56, 46]] }] },
+    屋脊夜枭: { 1: [[[39, 23, 44, 73, 67, 67, 73, 19, 1], [98, 78, 75, 74, 79, 37, 86, 13]], [[52, 69, 37, 27, 74, 23, 52, 69, 1], [75, 69, 80, 41, 77, 37, 91, 7]]] },
+    天鹅戴冠: { 0: ['211114010', '211144010'] }
+  };
+  const READ = [d => [...d].map(Number), d => [0, 1].map(i => (d[i] ? [0, 2, 4, 6].map(k => [d[i][k], d[i][k + 1]].concat(k === 0 && d[i][8] ? 1 : [])) : [])),
+    d => lay(2, [0, 1, 2, 3].map(i => d.s[i]).concat(d.o)), d => lay(3, d)];
+  const isLate = (scene, tool) => !!(LATE[scene.key] && LATE[scene.key][tool]);
+  /* bent、tuned、late 依次是第三、四、五代起才用的草案。 */
+  function of(scene, tool, wall, bent, tuned, late) {
     if (tool === 4) return printsOf(scene, wall).slice(0, 2);
     let c = cache.get(scene);
     if (!c) cache.set(scene, c = []);
+    if (late && isLate(scene, tool)) return c.late || (c.late = LATE[scene.key][tool].map(READ[tool]));
     if (bent && tool === 1 && BENDS[scene.key]) return c.bent || (c.bent = of(scene, 1, wall).map((d, i) => bend(d, BENDS[scene.key][i])));
     if (tuned && tool === 3 && TUNED[scene.key]) return c.tuned || (c.tuned = TUNED[scene.key].map(d => lay(3, d)));
     if (!c[tool]) {
       const t = TRACED[scene.key];
       c[tool] = [() => bricks(scene),
-        () => t.cord.map(d => [0, 1].map(i => (d[i] ? [0, 2, 4, 6].map(k => [d[i][k], d[i][k + 1]].concat(k === 0 && d[i][8] ? 1 : [])) : []))),
-        () => t.stick.map(d => lay(2, [0, 1, 2, 3].map(i => d.s[i]).concat(d.o))),
-        () => t.block.map(d => lay(3, d))][tool]();
+        () => t.cord.map(READ[1]), () => t.stick.map(READ[2]), () => t.block.map(READ[3])][tool]();
     }
     return c[tool];
   }
@@ -335,5 +345,5 @@
     }
     return data.reduce((d, it, i) => (it ? TOOLS[tool].edit(d, { op: 'put', i, x: it.x + dx + off(1), y: it.y + dy + off(1) }).data || d : d), data);
   }
-  G.drafts = { of, vary, TUNED };
+  G.drafts = { of, vary, isLate, TUNED, LATE };
 })(globalThis);

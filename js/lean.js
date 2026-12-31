@@ -109,7 +109,7 @@
   function buildHTML() {
     const p = par(st.tool, st.id);
     return `<header class="bar"><button class="btn" data-lean="list">返回</button><h1 tabindex="-1">${TOOLS[st.tool].name}，标准 ${p} 件</h1><button class="btn" data-lean="wall">图墙</button></header>
-      <button class="target" data-lean="zoom" aria-label="要造的是 ${scene().name}，${scenes.sight(scene())}，放大查看">${scenes.svg(scene())}<span><small class="live"></small><strong>${title()}</strong><span class="like"><i><b></b><u style="left:${line(st.tool, st.id)}%"></u></i><em></em></span></span></button>
+      <button class="target" data-lean="zoom" aria-label="要造的是 ${scene().name}，${scenes.sight(scene())}，铺到台面上对照">${scenes.svg(scene())}<span><small class="live"></small><strong>${title()}</strong><span class="like"><i><b></b><u style="left:${line(st.tool, st.id)}%"></u></i><em></em></span></span></button>
       <div class="editor"></div>
       <div class="finish hints"><button class="btn" data-lean="hint">提示</button><button class="btn" data-lean="peak" hidden></button><button class="btn main seal" data-lean="done"></button></div>`;
   }
