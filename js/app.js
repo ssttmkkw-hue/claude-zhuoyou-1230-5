@@ -497,7 +497,14 @@
     const id = 'beam' + ++beams, rects = extra => boxes.map(b => `<rect x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}" ${extra}/>`).join('');
     figure.insertAdjacentHTML('beforeend', `<svg class="beam" viewBox="0 0 100 100" aria-hidden="true"><mask id="${id}"><rect width="100" height="100" fill="#fff"/>${rects('fill="#000"')}</mask><rect class="shade" width="100" height="100" mask="url(#${id})"/>${rects('class="ring"')}</svg>`);
   }
-  function tourHTML(round, seat) { return `<div class="tour"><p>对照作品和原景</p><button class="btn" data-tour="${round},${seat}">逐样看</button></div>`; }
+  /* key 是“轮,席”，或 lean、puzzle：极简过关页与谜面答案页也用同一套。 */
+  function tourHTML(key) { return `<div class="tour"><p>对照作品和原景</p><button class="btn" data-tour="${key}">逐样看</button></div>`; }
+  function tourOf(key) {
+    if (key === 'lean') return lean.shown();
+    if (key === 'puzzle') return puzzle.shown();
+    const [round, seat] = key.split(',').map(Number);
+    return { tool: toolAt(seat, round), data: game.rounds[round].works[seat], scene: wall()[rules.targetsOf(game, round)[seat]] };
+  }
   function tourShow() {
     const { box, list, k, tool } = tour, s = list[k], [a, b] = box.querySelectorAll('figure'), say = box.querySelector('.tour p');
     clearTimeout(tour.timer);
@@ -514,8 +521,7 @@
   function tourStart(b, silent) {
     if (tour && tour.box.contains(b)) { tour.auto = false; tour.k++; return tourShow(); }
     tourStop();
-    const [round, seat] = b.dataset.tour.split(',').map(Number), box = b.closest('.toured'), tool = toolAt(seat, round);
-    const list = words.steps(tool, game.rounds[round].works[seat], wall()[rules.targetsOf(game, round)[seat]]);
+    const { tool, data, scene } = tourOf(b.dataset.tour), box = b.closest('.toured'), list = words.steps(tool, data, scene);
     if (!silent) box.querySelector('.tour p').setAttribute('aria-live', 'polite');
     tour = { box, tool, list, k: 0, auto: !still.matches };
     tourShow();
@@ -539,12 +545,21 @@
     whyEl.showModal();
   }
   function roundHTML(round) {
-    const targets = rules.targetsOf(game, round);
-    return `<div class="rounds">${game.rounds[round].works.map((data, seat) => `<section class="result toured">
+    const targets = rules.targetsOf(game, round), edges = rules.resultOf(game, round).edges;
+    /* 窄屏一次只摆一件，用上面三个按钮换；宽屏三件并排，按钮藏起来。 */
+    const tabs = SEATS.map((_, seat) => { const got = edges.filter(e => e.of === seat), n = got.filter(e => e.hit).length; return `<button class="btn" data-turn-to="${seat}" aria-pressed="${!seat}" aria-label="看${name(seat)}的作品，两席里有 ${n} 席认出"><span>${name(seat)}的</span><em aria-hidden="true">${got.map(e => (e.hit ? '✓' : '✗')).join('')}</em></button>`; }).join('');
+    return `<div class="row seats" role="group" aria-label="看谁的作品">${tabs}</div><div class="rounds">${game.rounds[round].works.map((data, seat) => `<section class="result toured${seat ? '' : ' on'}">
       <div class="head"><h2>${name(seat)}造的是 ${title(targets[seat])}</h2><button class="btn" data-card="${round},${seat}" aria-label="把${name(seat)}这件发给朋友猜">给朋友猜</button></div>
       <div class="pair"><figure>${pieces.html(toolAt(seat, round), data)}</figure><figure>${scenes.svg(wall()[targets[seat]])}</figure></div>
-      ${tourHTML(round, seat)}
+      ${tourHTML(`${round},${seat}`)}
       <ul class="edges">${verdicts(round, seat)}</ul></section>`).join('')}</div>`;
+  }
+  /* 换看另一席的作品。正在走的逐样对照先停下。 */
+  function turnTo(b) {
+    const strip = b.parentNode, k = +b.dataset.turnTo;
+    tourStop(); app.classList.remove('unveil');
+    [...strip.children].forEach((x, i) => x.setAttribute('aria-pressed', String(i === k)));
+    [...strip.nextElementSibling.children].forEach((x, i) => x.classList.toggle('on', i === k));
   }
   /* 一句话点出这轮最值得看的。 */
   function cheer(r) {
@@ -616,7 +631,7 @@
     const t = rules.targetsOf(game, game.round)[0];
     return `${top(`第 ${game.round + 1} 件已封存`)}
       <p class="lead">${title(t)}</p>
-      <div class="toured"><div class="pair"><figure>${work(rules.view(game, 0).works[0])}<figcaption>你的作品</figcaption></figure><figure>${scenes.svg(wall()[t])}<figcaption>原景</figcaption></figure></div>${tourHTML(game.round, 0)}</div>
+      <div class="toured"><div class="pair"><figure>${work(rules.view(game, 0).works[0])}<figcaption>你的作品</figcaption></figure><figure>${scenes.svg(wall()[t])}<figcaption>原景</figcaption></figure></div>${tourHTML(`${game.round},0`)}</div>
       <div class="result"><h2>电脑会认成什么</h2><ul class="edges">${[1, 2].map(by => { const r = reading(game.round, 0, by), at = r.x.top.at; return `<li class="${r.x.hit ? 'hit' : 'miss'}"><b aria-hidden="true">${r.x.hit ? '✓' : '✗'}</b><span>${SEATS[by]}认成 ${coord(at)} ${wall()[at].name}</span><em>${r.x.hit ? '认出来了' : '认错了'}</em>${whyHTML(game.round, 0, by)}</li>`; }).join('')}</ul></div>
       <div class="row redo"><button class="btn" data-act="redo" data-seq="${game.seq}">拿回来再改改</button><button class="btn" data-card="${game.round},0">给朋友猜</button></div>
       <button class="btn main" data-act="next" data-seq="${game.seq}">${game.round + 1 < game.len ? `下一件，换${TOOLS[toolAt(0, game.round + 1)].name}` : '看这组作品'}</button>`;
@@ -787,7 +802,7 @@
   }
   function openPuzzle(o) {
     puzzle.begin({
-      app, title, reason, toast, give, redraw: () => show('puzzle'),
+      app, title, reason, toast, give, tour: tourHTML, redraw: () => show('puzzle'),
       make: (tool, p) => begin('solo', { first: tool, group: p.group, goal: p.at })
     }, o);
     show('puzzle');
@@ -826,7 +841,7 @@
   }
   /* 极简挑战。带日期就直接开那天的题。 */
   function openLean(d) {
-    lean.begin({ app, toast, give, hint: hintEl, card: showCard, wallAt: openWall, blocked: () => performance.now() < guardUntil, redraw: () => show('lean'), warn: () => toast('存储不可用，成绩只在这一次有效') });
+    lean.begin({ app, toast, tour: tourHTML, give, hint: hintEl, card: showCard, wallAt: openWall, blocked: () => performance.now() < guardUntil, redraw: () => show('lean'), warn: () => toast('存储不可用，成绩只在这一次有效') });
     if (d) lean.openDay(d); else show('lean');
   }
   function openDuel() {
@@ -909,6 +924,7 @@
     if (b.classList.contains('peek')) { unpeek(); return app.querySelector('.target').focus({ preventScroll: true }); }
     if (b.matches('.build .target') && peek(b)) return;
     if (b.dataset.tour) return tourStart(b);
+    if (b.dataset.turnTo) return turnTo(b);
     if (b.dataset.lesson) return lesson.click(b);
     if (b.dataset.puzzle) return puzzle.click(b);
     if (b.dataset.lean) return lean.click(b);

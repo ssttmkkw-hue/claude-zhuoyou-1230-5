@@ -59,7 +59,7 @@ test('识别率：五种材料粗看都在七成五到九成三之间，彼此�
 
 test('逐样对照：每件都有话说，框在画布内，说没说造出来与比对一致', () => {
   const inside = b => b.length === 4 && b[0] >= 0 && b[1] >= 0 && b[2] <= 100.01 && b[3] <= 100.01 && b[0] < b[2] && b[1] < b[3]; let n = 0;
-  scenes.groups.forEach(w => w.forEach(s => [0, 1, 2, 3, 4].forEach(t => drafts.of(s, t, w, true, true, true).forEach(d => {
+  scenes.groups.forEach(w => w.forEach(s => [0, 1, 2, 3, 4].forEach(t => drafts.of(s, t, w, true, true, true, true).forEach(d => {
     const list = words.steps(t, d, s); n++;
     assert.ok(list.length >= 1 && list.length <= 5, s.name + t); assert.ok(words.tally(t, list));
     list.forEach(x => { assert.ok(x.mine.length && x.mine.every(inside)); assert.ok(x.theirs.every(inside)); assert.doesNotMatch(x.text, /undefined|null|NaN/); if (t !== 4) assert.equal(x.theirs.length, 1); });

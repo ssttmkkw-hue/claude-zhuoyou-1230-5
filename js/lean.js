@@ -11,7 +11,7 @@
   const WORSE = 0.005;                    // 比最像的那次差出半个百分点，才摆出“回到”按钮
   const NAMES = { 0: '第一组', 1: '第二组', 3: '第三组', 4: '第四组', 5: '第五组' };
   const EASE = { 2: 4, 3: 0 };           // 棍子细，偏一点就掉好几分：过关线比搜出来的放宽四个百分点，标准件数不变
-  let ctx = null, st = null;             // ctx：{ app, toast, blocked, redraw, give, card, wallAt, warn }；st：{ view, tool, group, id, draft, history, day, peak, tries, lent }，day 是从每日极简进来的那一天，peak 是这次最像的样子，tries 是动了几步，lent 是电脑替摆了几件
+  let ctx = null, st = null;             // ctx：{ app, toast, blocked, redraw, give, card, wallAt, warn, hint, tour }；st：{ view, tool, group, id, draft, history, day, peak, tries, lent }，day 是从每日极简进来的那一天，peak 是这次最像的样子，tries 是动了几步，lent 是电脑替摆了几件
   let book = null;                       // { best: { '材料.图号': 件数 }, now: { tool, id, draft, history, day, peak, tries, lent } | null, days: [{ d: 日期, n: 那天最少用了几件 }] }
 
   const isInt = (n, lo, hi) => Number.isInteger(n) && n >= lo && n < hi;
@@ -179,7 +179,7 @@
     return `<header class="bar"><button class="btn" data-lean="list">返回</button><h1 tabindex="-1">过关</h1><button class="btn" data-act="home">首页</button></header>
       <p class="medal" role="img" aria-label="${got} 颗星">${starText(got)}</p>
       <p class="lead">${n} 件${TOOLS[tool].name}，${say}</p>
-      <div class="pair"><figure>${G.pieces.html(tool, draft)}<figcaption>你的作品，像 ${percent(r.like)}</figcaption></figure><figure>${scenes.svg(scene())}<figcaption>${scene().name}</figcaption></figure></div>
+      <div class="toured"><div class="pair"><figure>${G.pieces.html(tool, draft)}<figcaption>你的作品，像 ${percent(r.like)}</figcaption></figure><figure>${scenes.svg(scene())}<figcaption>${scene().name}</figcaption></figure></div>${ctx.tour('lean')}</div>
       ${old && old <= n ? `<p class="note">你最少用过 ${old} 件，成绩不变。</p>` : ''}
       <details class="hintbox"><summary>看看电脑的省法，${p} 件</summary><div class="pair"><figure>${G.pieces.html(tool, solution(tool, id))}<figcaption>像 ${percent(check(tool, id, solution(tool, id)).like)}</figcaption></figure><p class="note">电脑不求好看，只试出哪几件摆在哪儿最像。</p></div></details>
       ${st.lent ? `<p class="note">这件里电脑替你摆过 ${st.lent} 次。</p>` : ''}
@@ -257,7 +257,9 @@
     const { tool, id } = G.daily.lean(d), { now } = book;
     open(tool, id, now && now.tool === tool && now.id === id ? now : null, d);
   }
+  /* 过关页逐样对照用的那件。 */
+  const shown = () => ({ tool: st.tool, data: st.draft, scene: scene() });
   /* 图墙要知道现在看的是哪组、哪幅是目标。 */
   const wall = () => scenes.wallOf(st.group, null), goal = () => (st.view === 'build' ? spot().at : -1), groupName = () => NAMES[st.group];
-  G.lean = { KEY, KINDS, begin, render, click, hint: hintClick, lend, better, today, openDay, dayOf, wall, goal, groupName, check, solution, starsOf };
+  G.lean = { KEY, KINDS, begin, render, click, hint: hintClick, lend, better, today, openDay, dayOf, wall, goal, groupName, shown, check, solution, starsOf };
 })(globalThis);

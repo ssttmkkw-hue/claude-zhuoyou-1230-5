@@ -323,3 +323,10 @@ dialog > * + * { margin-top: 10px; }
 .tour .hit { color: #1f5b2a; font-weight: 600; } .tour .miss { color: #a03c1f; font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) { .beam { animation: rise .2s; } .unveil .tour { animation: rise .3s calc(var(--d) + .5s) backwards; } }
 @media (min-width: 1180px) and (min-height: 560px) { .build:not(.lesson) > .target { grid-template-columns: 1fr; } }
+
+/* 第 16 轮：窄屏揭晓一次一件，三个按钮换着看；宽屏照旧并排 */
+@media (max-width: 899px) { .score th small { display: inline; margin-left: 5px; } .score th { white-space: nowrap; } }
+.seats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .seats .btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 4px; font-size: 15px; white-space: nowrap; } .seats em { font-style: normal; font-weight: 700; letter-spacing: .06em; }
+.seats + .rounds > .result:not(.on) { display: none; } .history .seats { padding: 0 10px 10px; }
+@media (min-width: 900px) and (min-height: 560px) { .scored .seats { display: none; } .scored .seats + .rounds > .result:not(.on) { display: grid; } }
+@media (prefers-reduced-motion: no-preference) { .unveil .seats em { animation: pop .45s .65s backwards; } .unveil .seats .btn:nth-child(2) em { animation-delay: 1.15s; } .unveil .seats .btn:nth-child(3) em { animation-delay: 1.65s; } }

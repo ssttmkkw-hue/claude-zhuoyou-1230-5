@@ -273,7 +273,7 @@
       const d = [TRAY[a], TRAY[b], TRAY[c]], own = F.compare(4, d, scene).score;
       if (own >= 0.5) all.push({ d, gap: own - Math.max(...wall.map(o => (o === scene ? 0 : F.compare(4, d, o).score))) });
     }
-    return all.sort((x, y) => y.gap - x.gap).slice(0, SPARE).map(x => x.d);
+    return all.sort((x, y) => y.gap - x.gap).map(x => x.d);
   }
   const cache = new WeakMap(), stamped = new WeakMap();
   /* 印章要和同墙的图拉开，换了图墙得重挑，所以按图墙分开存。 */
@@ -299,15 +299,26 @@
     屋脊夜枭: { 1: [[[39, 23, 44, 73, 67, 67, 73, 19, 1], [98, 78, 75, 74, 79, 37, 86, 13]], [[52, 69, 37, 27, 74, 23, 52, 69, 1], [75, 69, 80, 41, 77, 37, 91, 7]]] },
     天鹅戴冠: { 0: ['211114010', '211144010'] }
   };
+  /* 第六代再换四份：原来的两种画法都只有一台认得出。写法同上。 */
+  const LAST = {
+    林荫小路: { 1: [[[14, 8, 31, 82, 43, 62, 22, 98], [86, 8, 69, 82, 57, 62, 78, 98]], [[2, 74, 12, 6, 31, 81, 21, 98], [98, 72, 86, 7, 66, 80, 78, 98]]] },
+    窗外竹影: { 2: [{ s: [[15, 64, 90], [85, 64, 90], [30, 85, 0], [70, 85, 0]], o: [[66, 30]] }, { s: [[14, 40, 90], [84, 39, 90], [30, 86, 0], [69, 86, 0]], o: [[66, 30]] }] },
+    气球越岭: { 3: [[0, [61, 65, 90], [23, 66, 45], [73, 42, 180], [68, 20, 0], 0], [[33, 75, 0], [65, 58, 90], [26, 53, 60], [75, 38, 180], [65, 13, 0], 0]] },
+    雨夜撑伞: { 0: ['021020040', '021020540'] }
+  };
+  /* 印章几乎总挑到只有一台认得出的几幅。 */
+  const SHY = ['桥下落日', '冰原企鹅', '蘑菇人家', '水乡白鹭'];
   const READ = [d => [...d].map(Number), d => [0, 1].map(i => (d[i] ? [0, 2, 4, 6].map(k => [d[i][k], d[i][k + 1]].concat(k === 0 && d[i][8] ? 1 : [])) : [])),
     d => lay(2, [0, 1, 2, 3].map(i => d.s[i]).concat(d.o)), d => lay(3, d)];
-  const isLate = (scene, tool) => !!(LATE[scene.key] && LATE[scene.key][tool]);
-  /* bent、tuned、late 依次是第三、四、五代起才用的草案。 */
-  function of(scene, tool, wall, bent, tuned, late) {
+  const has = (set, scene, tool) => !!(set[scene.key] && set[scene.key][tool]);
+  const isLate = (scene, tool, last) => has(LATE, scene, tool) || (!!last && has(LAST, scene, tool));
+  /* bent、tuned、late、last 依次是第三、四、五、六代起才用的草案。 */
+  function of(scene, tool, wall, bent, tuned, late, last) {
     if (tool === 4) return printsOf(scene, wall).slice(0, 2);
     let c = cache.get(scene);
     if (!c) cache.set(scene, c = []);
-    if (late && isLate(scene, tool)) return c.late || (c.late = LATE[scene.key][tool].map(READ[tool]));
+    if (last && has(LAST, scene, tool)) return c.last || (c.last = LAST[scene.key][tool].map(READ[tool]));
+    if (late && has(LATE, scene, tool)) return c.late || (c.late = LATE[scene.key][tool].map(READ[tool]));
     if (bent && tool === 1 && BENDS[scene.key]) return c.bent || (c.bent = of(scene, 1, wall).map((d, i) => bend(d, BENDS[scene.key][i])));
     if (tuned && tool === 3 && TUNED[scene.key]) return c.tuned || (c.tuned = TUNED[scene.key].map(d => lay(3, d)));
     if (!c[tool]) {
@@ -330,7 +341,7 @@
       const c = [near[0], slack < 0.05 ? near[1] : near[0], f.most[z]][pick(3)];
       return data.map((v, i) => (i === z ? c : v));
     }
-    if (tool === 4) { const all = printsOf(scene, wall); return G.rng.shuffle(all[pick(all.length)], pick(1e6)).list; }
+    if (tool === 4) { const all = printsOf(scene, wall).slice(0, SPARE); return G.rng.shuffle(all[pick(all.length)], pick(1e6)).list; }
     /* 整件一起挪，再各自偏一点点：每次不同，但拼好的形状不散，也不少零件。 */
     const dx = off(free ? 7 : 4), dy = off(free ? 7 : 4), fit = v => Math.max(2, Math.min(98, v));
     if (free) {
@@ -345,5 +356,5 @@
     }
     return data.reduce((d, it, i) => (it ? TOOLS[tool].edit(d, { op: 'put', i, x: it.x + dx + off(1), y: it.y + dy + off(1) }).data || d : d), data);
   }
-  G.drafts = { of, vary, isLate, TUNED, LATE };
+  G.drafts = { of, vary, isLate, prints: printsOf, TUNED, LATE, LAST, SHY };
 })(globalThis);
