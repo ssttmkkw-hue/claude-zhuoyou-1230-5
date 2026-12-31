@@ -15,6 +15,8 @@
   const NINTH = '2027-01-09';    // 从这天起电脑又有四份新草案
 
   const ELEVENTH = '2027-01-11'; // 从这天起电脑又有四份新草案，四幅难认的印章也换了挑法
+
+  const THIRTEENTH = '2027-01-13'; // 从这天起电脑再换一批草案，列车过桥用新配色
   const LEAN = { kinds: [3, 2], pool: 45 };   // 每日极简的题库，写死；以后加了图，要按日期另起一档
 
   function hash(text) {
@@ -31,7 +33,7 @@
     return y >= 2020 && t.getMonth() === m - 1 && t.getDate() === d;
   }
   /* 开局参数。每一项都写死，首页的开局选项一概不管。改动这里会让同一天的题目变样，已发出去的成绩就对不上了。 */
-  const setup = day => ({ day, mode: 'versus', level: 0, coop: false, limit: 0, group: scenes.MIXED, len: LEN, seed: seedOf('坐标' + day), brain: day < FOURTH ? 0 : day < THIRD ? 1 : day < SEVENTH ? 2 : day < NINTH ? 3 : day < ELEVENTH ? 4 : 5, deck: scenes.deal(seedOf('图墙' + day), day < FOURTH ? 3 : day < FIFTH ? 4 : 5), first: seedOf('材料' + day) % tools.TOOLS.length });
+  const setup = day => ({ day, mode: 'versus', level: 0, coop: false, limit: 0, group: scenes.MIXED, len: LEN, seed: seedOf('坐标' + day), brain: day < FOURTH ? 0 : day < THIRD ? 1 : day < SEVENTH ? 2 : day < NINTH ? 3 : day < ELEVENTH ? 4 : day < THIRTEENTH ? 5 : 6, deck: scenes.deal(seedOf('图墙' + day), day < FOURTH ? 3 : day < FIFTH ? 4 : 5), first: seedOf('材料' + day) % tools.TOOLS.length });
   /* 每日极简：这一天造哪幅、用哪种材料。材料单双日轮换。 */
   const lean = day => { const [y, m, d] = day.split('-').map(Number); return { tool: LEAN.kinds[Math.round(Date.UTC(y, m - 1, d) / 864e5) % 2], id: seedOf('极简' + day) % LEAN.pool }; };
   const name = day => { const [, m, d] = day.split('-').map(Number); return `${m} 月 ${d} 日`; };

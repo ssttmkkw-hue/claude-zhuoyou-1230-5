@@ -330,3 +330,7 @@ dialog > * + * { margin-top: 10px; }
 .seats + .rounds > .result:not(.on) { display: none; } .history .seats { padding: 0 10px 10px; }
 @media (min-width: 900px) and (min-height: 560px) { .scored .seats { display: none; } .scored .seats + .rounds > .result:not(.on) { display: grid; } }
 @media (prefers-reduced-motion: no-preference) { .unveil .seats em { animation: pop .45s .65s backwards; } .unveil .seats .btn:nth-child(2) em { animation-delay: 1.15s; } .unveil .seats .btn:nth-child(3) em { animation-delay: 1.65s; } }
+
+/* 第 17 轮：对决揭晓逐样对照，一人一个按钮；合作揭晓不列各席计分，差几次并到进度条上面 */
+.tour.by { grid-template-columns: 1fr; } .tour.by .row { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .tour.by p { min-height: 1.5em; }
+.team p span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; } .team p span small { font-size: 14px; color: var(--soft); }

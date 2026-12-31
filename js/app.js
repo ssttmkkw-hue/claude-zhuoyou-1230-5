@@ -45,7 +45,7 @@
   }
   const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
   /* 对局中只认这一局的图墙，首页上是正在翻看的那组。 */
-  const wall = () => (screen === 'play' && game ? scenes.wallOf(game.group, game.deck) : screen === 'puzzle' ? puzzle.wall() : screen === 'lean' ? lean.wall() : screen === 'duel' ? duel.wall() : scenes.wallOf(screen === 'lesson' ? 0 : browsing, null));
+  const wall = () => (screen === 'play' && game ? scenes.wallOf(game.group, game.deck, game.brain) : screen === 'puzzle' ? puzzle.wall() : screen === 'lean' ? lean.wall() : screen === 'duel' ? duel.wall() : scenes.wallOf(screen === 'lesson' ? 0 : browsing, null));
   const remember = () => store.savePrefs({ level, choice, quick, pace, coop, limit, ring, learned: prefs.learned, shown: prefs.shown });
   const title = i => `<span class="coord">${coord(i)}</span>${wall()[i].name}`;
   const sight = i => scenes.sight(wall()[i]);   // 只念看得见的东西
@@ -497,21 +497,23 @@
     const id = 'beam' + ++beams, rects = extra => boxes.map(b => `<rect x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}" ${extra}/>`).join('');
     figure.insertAdjacentHTML('beforeend', `<svg class="beam" viewBox="0 0 100 100" aria-hidden="true"><mask id="${id}"><rect width="100" height="100" fill="#fff"/>${rects('fill="#000"')}</mask><rect class="shade" width="100" height="100" mask="url(#${id})"/>${rects('class="ring"')}</svg>`);
   }
-  /* key 是“轮,席”，或 lean、puzzle：极简过关页与谜面答案页也用同一套。 */
+  /* key 是“轮,席”，或 lean、puzzle，或“duel,轮,谁”：极简过关页、谜面答案页、对决揭晓也用同一套。 */
   function tourHTML(key) { return `<div class="tour"><p>对照作品和原景</p><button class="btn" data-tour="${key}">逐样看</button></div>`; }
   function tourOf(key) {
     if (key === 'lean') return lean.shown();
     if (key === 'puzzle') return puzzle.shown();
+    if (key.startsWith('duel')) return duel.shown(...key.split(',').slice(1).map(Number));
     const [round, seat] = key.split(',').map(Number);
     return { tool: toolAt(seat, round), data: game.rounds[round].works[seat], scene: wall()[rules.targetsOf(game, round)[seat]] };
   }
   function tourShow() {
-    const { box, list, k, tool } = tour, s = list[k], [a, b] = box.querySelectorAll('figure'), say = box.querySelector('.tour p');
+    const { box, list, k, tool, btn, at, who } = tour, s = list[k], all = box.querySelectorAll('figure'), a = all[at[0]], b = all[at[1]], say = box.querySelector('.tour p');
     clearTimeout(tour.timer);
     beam(a, s && s.mine); beam(b, s && s.theirs);
     say.className = !s || s.ok === null || s.half ? '' : s.ok ? 'hit' : 'miss';
-    say.textContent = s ? s.text : words.tally(tool, list);
-    box.querySelector('.tour .btn').textContent = !s ? '再看一遍' : k + 1 < list.length ? `下一样 ${k + 1}/${list.length}` : '看完了';
+    say.textContent = who + (s ? s.text : words.tally(tool, list));
+    if (who) btn.setAttribute('aria-pressed', String(!!s));
+    btn.textContent = !s ? tour.done : k + 1 < list.length ? `下一样 ${k + 1}/${list.length}` : '看完了';
     if (!s) { tour = null; return; }
     const mine = tour;
     if (mine.auto) mine.timer = setTimeout(() => { if (tour === mine && box.isConnected) { mine.k++; tourShow(); } }, TOUR_STEP);
@@ -519,11 +521,12 @@
   const tourStop = () => { if (tour) { tour.k = tour.list.length; tourShow(); } };
   /* 按一下开始自己走；中途再按就改成手动，一下一样。开了减弱动态效果就一直手动。 */
   function tourStart(b, silent) {
-    if (tour && tour.box.contains(b)) { tour.auto = false; tour.k++; return tourShow(); }
+    if (tour && tour.btn === b) { tour.auto = false; tour.k++; return tourShow(); }
     tourStop();
-    const { tool, data, scene } = tourOf(b.dataset.tour), box = b.closest('.toured'), list = words.steps(tool, data, scene);
+    /* at 是作品与原景各在第几张图；一处摆着几个人的作品时，who 说明正在看谁的，走完按钮变回名字。 */
+    const { tool, data, scene, at = [0, 1], who } = tourOf(b.dataset.tour), box = b.closest('.toured'), list = words.steps(tool, data, scene);
     if (!silent) box.querySelector('.tour p').setAttribute('aria-live', 'polite');
-    tour = { box, tool, list, k: 0, auto: !still.matches };
+    tour = { box, tool, list, btn: b, at, who: who ? who + '：' : '', done: who || '再看一遍', k: 0, auto: !still.matches };
     tourShow();
   }
   /* 揭晓亮相之后，第一件自己先走一遍；这期间点了哪儿就不再自动开始。 */
@@ -571,15 +574,14 @@
   /* 合作的进度：一条满分长的条，三个记号是三颗星的位置。 */
   function teamHTML() {
     const t = rules.team(game), over = game.phase === 'end', next = '一二三'[t.stars], now = rules.resultOf(game, game.round).edges.filter(e => e.hit).length;
-    return `<section class="team"><p>${over ? '' : `<span>全队本轮 +${now}</span>`}<strong>${t.hits}<small> / ${t.full}</small></strong></p>
-      <div class="gauge" role="img" aria-label="猜中 ${t.hits} 次，满分 ${t.full}，三颗星分别要 ${t.goals.join('、')} 次"><b style="width:${t.hits / t.full * 100}%"></b>${t.goals.map((g, i) => `<i class="${i < t.stars ? 'got' : ''}" style="left:${g / t.full * 100}%">${i < t.stars ? '★' : '☆'}<small>${g}</small></i>`).join('')}</div>
-      <p class="note">${!t.need ? '三颗星都拿到了。' : over ? `离第${next}颗星差 ${t.need} 次。` : `再中 ${t.need} 次拿到第${next}颗星。`}</p></section>`;
+    return `<section class="team"><p><span>${over ? '' : `全队本轮 +${now}`}<small>${!t.need ? '三颗星都拿到了' : over ? `离第${next}颗星差 ${t.need} 次` : `再中 ${t.need} 次拿到第${next}颗星`}</small></span><strong>${t.hits}<small> / ${t.full}</small></strong></p>
+      <div class="gauge" role="img" aria-label="猜中 ${t.hits} 次，满分 ${t.full}，三颗星分别要 ${t.goals.join('、')} 次"><b style="width:${t.hits / t.full * 100}%"></b>${t.goals.map((g, i) => `<i class="${i < t.stars ? 'got' : ''}" style="left:${g / t.full * 100}%">${i < t.stars ? '★' : '☆'}<small>${g}</small></i>`).join('')}</div></section>`;
   }
   function revealHTML() {
     const r = rules.resultOf(game, game.round), sum = rules.totals(game);
     return `${top(`第 ${game.round + 1} 轮揭晓`)}
-      ${game.coop ? teamHTML() : ''}<table class="score"><thead><tr><th scope="col">席位</th><th scope="col">猜中别人</th><th scope="col">被人猜中</th>${game.coop ? '' : '<th scope="col">本轮</th><th scope="col">累计</th>'}</tr></thead>
-      <tbody>${SEATS.map((n, i) => `<tr><th scope="row">${name(i)}${rules.isBot(game, i) ? `<small>${eyeOf(i).name}</small>` : ''}</th><td>${r.guessed[i]}</td><td>${r.read[i]}</td>${game.coop ? '' : `<td><b>+${r.total[i]}</b></td><td>${sum[i]}</td>`}</tr>`).join('')}</tbody></table>
+      ${game.coop ? teamHTML() : `<table class="score"><thead><tr><th scope="col">席位</th><th scope="col">猜中别人</th><th scope="col">被人猜中</th><th scope="col">本轮</th><th scope="col">累计</th></tr></thead>
+      <tbody>${SEATS.map((n, i) => `<tr><th scope="row">${name(i)}${rules.isBot(game, i) ? `<small>${eyeOf(i).name}</small>` : ''}</th><td>${r.guessed[i]}</td><td>${r.read[i]}</td><td><b>+${r.total[i]}</b></td><td>${sum[i]}</td></tr>`).join('')}</tbody></table>`}
       <p class="cheer">${cheer(r)}</p>
       ${roundHTML(game.round)}
       <button class="btn main" data-act="next" data-seq="${game.seq}">${game.round + 1 < game.len ? `进入第 ${game.round + 2} 轮${passing() ? '，材料轮换' : `，你换${TOOLS[toolAt(0, game.round + 1)].name}`}` : game.coop ? '看成绩' : '看总榜'}</button>`;

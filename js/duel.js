@@ -106,8 +106,9 @@
   }
   function roundHTML(r) {
     const rows = score(g, r), at = g.goals[r], wall = wallOf(g), t = g.tools[r];
-    return `<section class="result"><h2>${title(at)}，${TOOLS[t].name}</h2><div class="pair duelpics${g.n === 2 ? ' trio' : ''}">
+    return `<section class="result"><h2>${title(at)}，${TOOLS[t].name}</h2><div class="toured"><div class="pair duelpics${g.n === 2 ? ' trio' : ''}">
       <figure>${scenes.svg(wall[at])}<figcaption>原景</figcaption></figure>${rows.map((x, i) => `<figure>${G.pieces.html(t, g.works[r][i])}<figcaption>${SEATS[i]}　像 ${percent(x.like)}</figcaption></figure>`).join('')}</div>
+      <div class="tour by"><p>逐样对照，先看谁的</p><div class="row" role="group" aria-label="逐样对照谁的作品">${rows.map((_, i) => `<button class="btn" data-tour="duel,${r},${i}" aria-pressed="false">${SEATS[i]}</button>`).join('')}</div></div></div>
       <ul class="edges">${rows.map((x, i) => `<li><b>${SEATS[i]}</b><span>${JUDGES.map((by, k) => { const hit = x.seen[k] === at; return `<span class="${hit ? 'hit' : 'miss'}">${JUDGE_NAMES[by]}${hit ? '认出' : `认成${wall[x.seen[k]].name}`} <b>${hit ? '+1' : '✗'}</b></span>`; }).join('')}${x.best ? `<span class="hit">${rows.filter(y => y.best).length > 1 ? '并列最像' : '全场最像'} <b>+1</b></span>` : ''}</span><em>${x.points} 分</em></li>`).join('')}</ul></section>`;
   }
   function revealHTML() {
@@ -165,7 +166,9 @@
       ctx.ask({ head: '完成这件作品？', body: `${G.pieces.html(g.tools[round], g.draft)}<p>封存后不能再改。</p>`, no: '再改改', yes: '封存', onYes: () => { if (g.round === round && g.seat === seat) done(); } });
     }
   }
+  /* 逐样对照要的那件。原景排在第一张，作品从第二张起。 */
+  const shown = (r, i) => ({ tool: g.tools[r], data: g.works[r][i], scene: wallOf(g)[g.goals[r]], at: [i + 1, 0], who: SEATS[i] });
   /* 切到后台：正造着的先遮起来。返回是否需要重画。 */
   function conceal() { if (goal() < 0) return false; view = 'cover'; return true; }
-  G.duel = { KEY, LEN, newGame, edit, undo, seal, next, score, totals, valid, begin, render, click, conceal, goal, wall: () => wallOf(g), group: () => g.group };
+  G.duel = { KEY, LEN, newGame, edit, undo, seal, next, score, totals, valid, begin, render, click, conceal, goal, shown, wall: () => wallOf(g), group: () => g.group };
 })(globalThis);

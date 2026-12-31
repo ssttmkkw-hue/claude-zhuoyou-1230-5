@@ -17,16 +17,17 @@
   /* 每档是 [中间一排看几成, 不上心的印章算几成]，先粗看后细看。 */
   const pairOf = mids => ({ high: eye('high', '看上边', 0, 1, 0, mids), low: eye('low', '看下边', 2, 0, 1, mids) });
   const LOOKS = pairOf([[0, 0.01], [0.3, 0.2]]);
-  /* 脑子有六代。旧的只比远近，留给第 12 轮以前的存档和同题，免得揭晓过的结果说不通。
+  /* 脑子有七代。旧的只比远近，留给第 12 轮以前的存档和同题，免得揭晓过的结果说不通。
      新的会认线的走向；前几名咬得太紧，或自己那几格几乎没东西可认时，退一步看整幅再定。
      第三代（第 13 轮）只把细看的余光调轻，粗看不变；造景时长绳草案里适合的改用弯绳。
      第四代（第 15 轮）眼光与第三代相同，只改造景：彩砖顾及两头的眼光，六幅难认的积木换了草案。
      第五代（第 15 轮续）细看的余光再调轻一档，免得两台电脑几乎不失手；又换了四份难认的草案。粗看不变。
-     第六代（第 16 轮）眼光与第五代相同，再换四份只有一台认得出的草案；四幅图的印章有一半机会挑两台都认得的。 */
-  const BRAIN = 5, CLOSE = 0.005, FAINT = 0.3;
+     第六代（第 16 轮）眼光与第五代相同，再换四份只有一台认得出的草案；四幅图的印章有一半机会挑两台都认得的。
+     第七代（第 17 轮）眼光仍与第五代相同，再换一批只有一台认得出的草案；列车过桥的原景换了桥和谷地的颜色，见 scenes.js。 */
+  const BRAIN = 6, CLOSE = 0.005, FAINT = 0.3;
   const WHOLE = { keen: 1, zones: Array(9).fill(1), things: () => 1 };
   const keen = looks => Object.fromEntries(Object.entries(looks).map(([k, list]) => [k, list.map(e => Object.assign({ keen: 1 }, e))]));
-  const THIRD = keen(pairOf([[0, 0.01], [0.15, 0.1]])), FIFTH = keen(pairOf([[0, 0.01], [0.1, 0.05]])), BRAINS = [LOOKS, keen(LOOKS), THIRD, THIRD, FIFTH, FIFTH];
+  const THIRD = keen(pairOf([[0, 0.01], [0.15, 0.1]])), FIFTH = keen(pairOf([[0, 0.01], [0.1, 0.05]])), BRAINS = [LOOKS, keen(LOOKS), THIRD, THIRD, FIFTH, FIFTH, FIFTH];
   const LEVELS = ['粗看', '细看'];
   /* 乙看上边，丙看下边；甲总是真人。 */
   const eyeOf = (seat, level, brain = BRAIN) => BRAINS[brain][seat === 1 ? 'high' : 'low'][level];
@@ -77,17 +78,17 @@
     let st = lot >>> 0;
     const roll = () => { const r = G.rng.next(st); st = r.state; return r.value; };
     const sure = d => margin(tool, d, wall, free ? WHOLE : undefined, target);
-    const late = view.brain > 3, last = view.brain > 4, keyed = late && tool === 0 && G.drafts.isLate(scene, 0, last);   // 这幅的彩砖另有草案，只收不减少认出人数的改动
+    const keyed = tool === 0 && G.drafts.redone(scene, 0, view.brain);   // 这幅的彩砖另有草案，只收不减少认出人数的改动
     if (view.brain > 2 && tool === 0 && !keyed) {
       const d = distinct(wall, target), base = readers(0, G.drafts.of(scene, 0, wall)[0], wall, target);
       if (readers(0, d, wall, target) > base && (!base || roll() < 0.5)) return d;      // 原来就有一台认得出的，两种画法各占一半，免得次次一样
     }
     /* 印章总按三枚合起来的把握挑，有几幅几乎总挑到只有一台认得出的。一半机会改从两台都认得的里挑，另一半照旧，不让印章太好认。 */
-    if (last && tool === 4 && G.drafts.SHY.includes(scene.key) && roll() < 0.5) {
+    if (view.brain > 4 && tool === 4 && G.drafts.SHY.includes(scene.key) && roll() < 0.5) {
       const both = G.drafts.prints(scene, wall).filter(d => readers(4, d, wall, target) === 2).slice(0, 6);
       if (both.length) return G.rng.shuffle(both[Math.floor(roll() * both.length)], Math.floor(roll() * 1e6)).list;
     }
-    const plans = G.drafts.of(scene, tool, wall, view.brain > 1, view.brain > 2, late, last).map(data => ({ data, gap: sure(data) })).sort((a, b) => b.gap - a.gap);
+    const plans = G.drafts.of(scene, tool, wall, view.brain).map(data => ({ data, gap: sure(data) })).sort((a, b) => b.gap - a.gap);
     const best = plans[0].gap, near = plans.filter((p, i) => !i || p.gap >= best * keep), base = near[Math.floor(roll() * near.length)], was = JSON.stringify(base.data);
     for (let k = 0; k < TRIES; k++) {
       const d = G.drafts.vary(scene, tool, base.data, wall, roll, free);

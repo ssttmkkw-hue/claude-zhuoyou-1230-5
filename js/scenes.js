@@ -157,9 +157,9 @@
         rect(I, 9, 58, 10, 6), rect(I, 9, 72, 10, 6), rect(O, 33, 32, 12, 8), rect(O, 33, 50, 12, 8), rect(O, 33, 68, 12, 8), rect(I, 58, 52, 10, 6), rect(I, 58, 68, 10, 6), rect(B, 0, 86, 100, 14)] },
     { key: '列车过桥', name: '列车过桥', things: '山 炊烟 桥',
       sky: [fill(W)],
-      land: [poly(N, 0, 62, 34, 28, 62, 62), poly(N, 44, 62, 82, 38, 116, 62), rect(S, 0, 60, 100, 40)],
+      land: [poly(N, 0, 62, 34, 28, 62, 62), poly(N, 44, 62, 82, 38, 116, 62), rect(W, 0, 60, 100, 40)],
       main: [bold(circle(S, 78, 24, 5)), bold(circle(S, 66, 17, 7)), bold(circle(S, 50, 12, 9)), rect(I, 6, 42, 28, 18), rect(I, 38, 42, 24, 18), rect(I, 66, 36, 12, 24), rect(I, 78, 44, 16, 16), rect(I, 84, 32, 5, 12), ...[10, 22, 42, 52].map(x => rect(W, x, 45, 7, 6)),
-        poly(B, 0, 60, 100, 60, 100, 100, 92, 100, 92, 86, ...arc(80, 86, 12, 14, 0, -180, 10), 68, 100, 62, 100, 62, 86, ...arc(50, 86, 12, 14, 0, -180, 10), 38, 100, 32, 100, 32, 86, ...arc(20, 86, 12, 14, 0, -180, 10), 8, 100, 0, 100)] },
+        poly(O, 0, 60, 100, 60, 100, 100, 92, 100, 92, 86, ...arc(80, 86, 12, 14, 0, -180, 10), 68, 100, 62, 100, 62, 86, ...arc(50, 86, 12, 14, 0, -180, 10), 38, 100, 32, 100, 32, 86, ...arc(20, 86, 12, 14, 0, -180, 10), 8, 100, 0, 100)] },
     { key: '院中雪人', name: '院中雪人', things: '雪 树 房屋',
       sky: [fill(S)],
       land: [rect(W, 0, 82, 100, 18), rect(I, 0, 60, 100, 24)],
@@ -296,12 +296,18 @@
     });
     return G.rng.shuffle(deck, Math.floor(roll() * 4294967296)).list;
   }
+  /* 改过颜色的图：第七代脑子（编号 6）起的局用新画，更早的存档与同题仍用当时那幅，揭晓过的结果才说得通。
+     列车过桥原来是褐桥青水，彩砖的下三格和纸鸢越岭分不开，现在是红砖桥跨在白雾上。形状一笔没动，所以别的材料不受影响。 */
+  const tint = (list, c) => list.map((x, i) => (i === list.length - 1 ? Object.assign({}, x, { c }) : x)), rail = ALL.find(s => s.key === '列车过桥');
+  rail.before = Object.assign({}, rail, { land: tint(rail.land, S), main: tint(rail.main, B) });
+  const REPAINT = 6, dated = GROUPS.map(g => (g.some(s => s.before) ? g.map(s => s.before || s) : g));
   /* 一局的图墙。混编时同一副 deck 总给同一个数组，草案缓存才认得。 */
   let last = { key: '', wall: null };
-  function wallOf(group, deck) {
-    if (group !== MIXED) return fixed(group);
-    const key = deck.join();
-    if (last.key !== key) last = { key, wall: deck.map(i => ALL[i]) };
+  function wallOf(group, deck, brain = REPAINT) {
+    const was = brain < REPAINT;
+    if (group !== MIXED) return was ? dated[CODES.indexOf(group)] : fixed(group);
+    const key = deck.join() + was;
+    if (last.key !== key) last = { key, wall: deck.map(i => (was ? dated.flat() : ALL)[i]) };
     return last.wall;
   }
 

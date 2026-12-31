@@ -56,7 +56,7 @@
     }
     const round = s.round, k = `${s.id}.${round}`, id = at => scenes.idAt(s.group, s.deck, at), targets = rules.targetsOf(s, round), res = rules.resultOf(s, round);
     const tool = seat => rules.toolOf(seat, round, s.first);
-    put('works', { k, t: tool(0), s: id(targets[0]), h: solo ? seen(s, round, scenes.wallOf(s.group, s.deck)) : res.read[0] });
+    put('works', { k, t: tool(0), s: id(targets[0]), h: solo ? seen(s, round, scenes.wallOf(s.group, s.deck, s.brain)) : res.read[0] });
     r.works = r.works.filter((e, i) => r.works.slice(i + 1).filter(x => x.t === e.t).length < RECENT);
     res.edges.filter(e => e.by === 0).forEach(e => put('guesses', { k: `${k}.${e.of}`, t: tool(e.of), s: id(targets[e.of]), g: id(e.at) }));
     r.guesses = r.guesses.slice(-GUESSES);

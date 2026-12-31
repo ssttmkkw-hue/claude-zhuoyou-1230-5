@@ -153,7 +153,7 @@ test('一人对两台电脑：整局可复现，每个猜测都能用 explain �
         /* 模拟一位认真的真人：造得清楚，猜图八成五猜对。 */
         const gap = d => { const l = ai.rank(tool, d, wall); return l[0].at === goal[0] ? l[0].score - l[1].score : -1; };
         /* 画法与电脑同一代，否则比的是新旧草案，不是难度。 */
-        const plans = (tool ? [] : [ai.distinct(wall, goal[0])]).concat(drafts.of(wall[goal[0]], tool, wall, true, true, true, true));
+        const plans = (tool ? [] : [ai.distinct(wall, goal[0])]).concat(drafts.of(wall[goal[0]], tool, wall, 6));
         s = bots(human(s, plans.reduce((a, b) => (gap(b) > gap(a) ? b : a))));
         [1, 2].forEach(of => { s = act(s, { type: 'pick', of, at: roll() < 0.85 ? goal[of] : (goal[of] + 1 + Math.floor(roll() * 8)) % 9 }); });
         s = bots(act(s, { type: 'lock' })); assert.equal(s.phase, 'reveal');
@@ -200,7 +200,7 @@ test('混编必可辨：每幅每种材料都有一份草案胜过其余四十�
   /* 草案对其余各幅都占优，那么随便抽哪九幅同墙都占优。印章按墙现挑，只会更好。 */
   let n = 0; const need = new Set();
   T5.forEach(t => ALL.forEach((s, i) => {
-    const home = walls[Math.floor(i / 9)], list = t === 4 ? drafts.of(s, 4, ALL) : drafts.of(s, t, home);
+    const home = walls[Math.floor(i / 9)], list = t === 4 ? drafts.of(s, 4, ALL) : drafts.of(s, t, home, t ? 0 : 6);   // 有一幅图改过色，彩砖按新画法算
     const lose = list.map(d => { const r = ai.rank(t, d, ALL), own = r.find(o => o.at === i).score; return r.filter(o => o.at !== i && own - o.score <= 0.01).map(o => o.at); });
     n++; lose.sort((a, b) => a.length - b.length)[0].forEach(j => need.add([i, j].sort((a, b) => a - b).join()));
   }));
@@ -243,18 +243,18 @@ test('照着画却画偏、画大画小、手抖的作品：新比对法比旧�
 
 test('比对法分代：旧存档与旧同题照旧法，新局用新法，坏值不采用', () => {
   const s = start(5), old = clone(s); assert.equal(s.brain, ai.BRAIN); delete old.brain; assert.equal(rules.restore(JSON.stringify(old)).brain, 0);
-  assert.equal(rules.restore(JSON.stringify({ ...s, brain: 6 })), null); assert.equal(rules.view(s, 0).brain, 5);
+  assert.equal(rules.restore(JSON.stringify({ ...s, brain: 7 })), null); assert.equal(rules.view(s, 0).brain, 6);
   ['store', 'daily'].forEach(f => require('../js/' + f + '.js')); const { daily } = globalThis.JG;
-  assert.equal(daily.setup('2026-12-31').brain, 0); assert.equal(daily.setup('2027-01-01').brain, 1); assert.equal(daily.setup('2027-01-02').brain, 1); assert.equal(daily.setup('2027-01-03').brain, 2); assert.equal(daily.setup('2027-01-06').brain, 2); assert.equal(daily.setup('2027-01-07').brain, 3); assert.equal(daily.setup('2027-01-08').brain, 3); assert.equal(daily.setup('2027-01-09').brain, 4); assert.equal(daily.setup('2027-01-10').brain, 4); assert.equal(daily.setup('2027-01-11').brain, 5);
+  assert.equal(daily.setup('2026-12-31').brain, 0); assert.equal(daily.setup('2027-01-01').brain, 1); assert.equal(daily.setup('2027-01-02').brain, 1); assert.equal(daily.setup('2027-01-03').brain, 2); assert.equal(daily.setup('2027-01-06').brain, 2); assert.equal(daily.setup('2027-01-07').brain, 3); assert.equal(daily.setup('2027-01-08').brain, 3); assert.equal(daily.setup('2027-01-09').brain, 4); assert.equal(daily.setup('2027-01-10').brain, 4); assert.equal(daily.setup('2027-01-11').brain, 5); assert.equal(daily.setup('2027-01-12').brain, 5); assert.equal(daily.setup('2027-01-13').brain, 6);
 });
 
 test('第三代只动细看与长绳草案：粗看的眼光与第二代逐项相同；弯绳草案只多了弧线，认得更准，旧局不用', () => {
   [1, 2].forEach(by => { const [a, b] = [1, 2].map(v => ai.eyeOf(by, 0, v)); assert.deepEqual(a.zones, b.zones); tools.STAMPS.forEach(t => assert.equal(a.things(t), b.things(t))); assert.ok(ai.eyeOf(by, 1, 2).zones[3] < ai.eyeOf(by, 1, 1).zones[3]); });
   let n = 0;
   walls.slice(0, 4).forEach(w => w.forEach((s, i) => {
-    const [a, b] = [drafts.of(s, 1, w), drafts.of(s, 1, w, true)]; assert.equal(drafts.of(s, 1, w), a);
+    const [a, b] = [drafts.of(s, 1, w), drafts.of(s, 1, w, 2)]; assert.equal(drafts.of(s, 1, w), a);
     a.forEach((d, k) => { if (JSON.stringify(d) === JSON.stringify(b[k])) return; n++; assert.ok(TOOLS[1].sealed(b[k])); assert.deepEqual(b[k].map(c => c.map(p => p.slice(0, 2))), d.map(c => c.map(p => p.slice(0, 2)))); assert.equal(top(1, b[k], undefined, w), i); assert.ok(ai.likeness(1, b[k], s) > ai.likeness(1, d, s)); });
-    [0, 2, 3].forEach(t => assert.equal(drafts.of(s, t, w, true), drafts.of(s, t, w)));
+    [0, 2, 3].forEach(t => assert.equal(drafts.of(s, t, w, 2), drafts.of(s, t, w)));
   }));
   assert.equal(n, 16);
   const g = scenes.wallOf(0, null), look = brain => Array.from({ length: 12 }, (_, lot) => ai.craft({ tool: 1, target: 0, brain }, g, lot * 77)).some(d => d.some(tools.isBent));
@@ -277,8 +277,8 @@ test('第五代：粗看不变，细看余光更轻；四份新草案合法、�
   [1, 2].forEach(by => { assert.deepEqual(ai.eyeOf(by, 0, 4).zones, ai.eyeOf(by, 0, 3).zones); assert.ok(ai.eyeOf(by, 1, 4).zones[3] < ai.eyeOf(by, 1, 3).zones[3]); assert.ok(ai.eyeOf(by, 1, 4).zones[3] > ai.eyeOf(by, 0, 4).zones[3]); });
   let n = 0;
   for (const [key, set] of Object.entries(drafts.LATE)) for (const t of Object.keys(set).map(Number)) {
-    const id = ALL.findIndex(s => s.key === key), w = walls[Math.floor(id / 9)], i = id % 9, two = drafts.of(ALL[id], t, w, true, true, true), old = drafts.of(ALL[id], t, w, true, true), r = dice(5);
-    n++; assert.equal(two.length, 2); assert.notDeepEqual(two[0], two[1]); assert.notDeepEqual(two, old); assert.equal(drafts.of(ALL[id], t, w, true, true), old);
+    const id = ALL.findIndex(s => s.key === key), w = walls[Math.floor(id / 9)], i = id % 9, two = drafts.of(ALL[id], t, w, 4), old = drafts.of(ALL[id], t, w, 3), r = dice(5);
+    n++; assert.equal(two.length, 2); assert.notDeepEqual(two[0], two[1]); assert.notDeepEqual(two, old); assert.equal(drafts.of(ALL[id], t, w, 3), old);
     two.forEach(d => { assert.ok(TOOLS[t].sealed(d)); const x = ai.rank(t, d, ALL), own = x.find(o => o.at === id).score; assert.ok(x.every(o => o.at === id || own - o.score > 0.01), key + ' 混编会撞'); assert.ok(ai.rank(t, d, w)[0].at === i); });
     let hit = 0, was = 0; const N = 40;
     for (let lot = 1; lot <= N; lot++) [3, 4].forEach(brain => { const d = ai.craft({ tool: t, target: i, brain }, w, lot * 7919); assert.ok(TOOLS[t].sealed(d)); [1, 2].forEach(by => { if (top(t, d, ai.eyeOf(by, 0, brain), w) === i) { if (brain === 4) hit++; else was++; } }); });
@@ -293,12 +293,36 @@ test('第六代：眼光与第五代相同；四份新草案合法、手抖也�
   const rate = (id, t, brain, w = walls[Math.floor(id / 9)], i = id % 9) => { let hit = 0; for (let lot = 1; lot <= 40; lot++) { const d = ai.craft({ tool: t, target: i, brain }, w, lot * 7919); assert.ok(TOOLS[t].sealed(d)); [1, 2].forEach(by => { if (top(t, d, ai.eyeOf(by, 0, brain), w) === i) hit++; }); } return hit / 80; };
   const list = Object.entries(drafts.LAST).flatMap(([key, set]) => Object.keys(set).map(t => [ALL.findIndex(s => s.key === key), +t])); assert.equal(list.length, 4);
   list.forEach(([id, t]) => {
-    const w = walls[Math.floor(id / 9)], two = drafts.of(ALL[id], t, w, true, true, true, true), old = drafts.of(ALL[id], t, w, true, true, true);
-    assert.notDeepEqual(two[0], two[1]); assert.notDeepEqual(two, old); assert.equal(drafts.of(ALL[id], t, w, true, true, true), old);
+    const w = walls[Math.floor(id / 9)], two = drafts.of(ALL[id], t, w, 5), old = drafts.of(ALL[id], t, w, 4);
+    assert.notDeepEqual(two[0], two[1]); assert.notDeepEqual(two, old); assert.equal(drafts.of(ALL[id], t, w, 4), old);
     two.forEach(d => { assert.ok(TOOLS[t].sealed(d)); const x = ai.rank(t, d, ALL), own = x.find(o => o.at === id).score; assert.ok(x.every(o => o.at === id || own - o.score > 0.01), ALL[id].key + ' 混编会撞'); });
     const [a, b] = [4, 5].map(brain => rate(id, t, brain)); console.log(`${ALL[id].key}${TOOLS[t].name}：粗看认出 ${Math.round(a * 100)}% → ${Math.round(b * 100)}%`); assert.ok(b >= 0.7 && b > a);
   });
   drafts.SHY.forEach(key => { const id = ALL.findIndex(s => s.key === key), [a, b] = [4, 5].map(brain => rate(id, 4, brain)); console.log(`${key}印章：粗看认出 ${Math.round(a * 100)}% → ${Math.round(b * 100)}%`); assert.ok(b > a && b >= 0.65 && b < 0.95); });
   /* 混编的墙上也照样合法、三枚不重复。 */
   for (let k = 0; k < 60; k++) { const deck = scenes.deal(k), w = scenes.wallOf(2, deck); w.forEach((s, target) => { if (!drafts.SHY.includes(s.key)) return; const d = ai.craft({ tool: 4, target, brain: 5 }, w, k * 7919); assert.ok(TOOLS[4].sealed(d)); assert.equal(new Set(d).size, 3); assert.deepEqual(ai.craft({ tool: 4, target, brain: 5 }, w, k * 7919), d); }); }
+});
+
+test('第七代：眼光与第五代相同；十一份新草案合法、手抖也认得、混编不撞；旧局不用', () => {
+  [0, 1].forEach(level => [1, 2].forEach(by => assert.deepEqual(ai.eyeOf(by, level, 6).zones, ai.eyeOf(by, level, 4).zones)));
+  const list = Object.entries(drafts.NEXT).flatMap(([key, set]) => Object.keys(set).map(t => [ALL.findIndex(s => s.key === key), +t])); assert.equal(list.length, 11);
+  list.forEach(([id, t]) => {
+    const w = walls[Math.floor(id / 9)], i = id % 9, two = drafts.of(ALL[id], t, w, 6), old = drafts.of(ALL[id], t, w, 5);
+    const rate = brain => { let hit = 0; for (let lot = 1; lot <= 40; lot++) { const d = ai.craft({ tool: t, target: i, brain }, w, lot * 7919); assert.ok(TOOLS[t].sealed(d)); [1, 2].forEach(by => { if (top(t, d, ai.eyeOf(by, 0, brain), w) === i) hit++; }); } return hit / 80; };
+    assert.equal(two.length, 2); assert.notDeepEqual(two[0], two[1]); assert.notDeepEqual(two, old); assert.equal(drafts.of(ALL[id], t, w, 5), old); assert.equal(drafts.of(ALL[id], t, w, 6), two);
+    two.forEach(d => { assert.ok(TOOLS[t].sealed(d)); const x = ai.rank(t, d, ALL), own = x.find(o => o.at === id).score; assert.ok(x.every(o => o.at === id || own - o.score > 0.01), ALL[id].key + ' 混编会撞'); });
+    const [a, b] = [5, 6].map(rate); console.log(`${ALL[id].key}${TOOLS[t].name}：粗看认出 ${Math.round(a * 100)}% → ${Math.round(b * 100)}%`); assert.ok(b >= 0.75 && (b > a || ALL[id].before));   // 改过色的那幅，旧草案在新画上也认得，另有专测
+  });
+});
+
+test('列车过桥改色：只有彩砖受影响，新局两台都认得出；旧局、旧同题仍用旧画，图墙数组不变样', () => {
+  const id = ALL.findIndex(s => s.key === '列车过桥'), now = ALL[id], was = now.before, F = globalThis.JG.features, at = id % 9, g = scenes.CODES[Math.floor(id / 9)];
+  assert.deepEqual([was.key, was.name, was.things, was.also], [now.key, now.name, now.things, now.also]); assert.notDeepEqual(scenes.shapes(was), scenes.shapes(now));
+  const bare = s => scenes.shapes(s).map(({ c, ...rest }) => rest); assert.deepEqual(bare(was), bare(now));
+  [1, 2, 3].forEach(t => [0, 4, 6].forEach(brain => drafts.of(now, t, walls[2], brain).forEach(d => [undefined, ai.eyeOf(1, 0), ai.eyeOf(2, 0)].forEach(eye => assert.equal(F.compare(t, d, was, eye).score, F.compare(t, d, now, eye).score)))));
+  for (let brain = 0; brain < 6; brain++) { assert.equal(scenes.wallOf(g, null, brain)[at], was); assert.equal(scenes.wallOf(g, null, brain), scenes.wallOf(g, null, 0)); }
+  assert.equal(scenes.wallOf(g, null, 6), walls[2]); assert.equal(scenes.wallOf(g, null), walls[2]); assert.equal(scenes.wallOf(0, null, 0), walls[0]);
+  const deck = [id, 0, 1, 2, 3, 9, 10, 11, 12]; assert.equal(scenes.wallOf(2, deck, 5)[0], was); assert.equal(scenes.wallOf(2, deck, 6)[0], now); assert.equal(scenes.wallOf(2, deck)[0], now);
+  const rate = brain => { const w = scenes.wallOf(g, null, brain), at = id % 9; let hit = 0; for (let lot = 1; lot <= 40; lot++) { const d = ai.craft({ tool: 0, target: at, brain }, w, lot * 7919); [1, 2].forEach(by => { if (top(0, d, ai.eyeOf(by, 0, brain), w) === at) hit++; }); } return hit / 80; };
+  const [a, b] = [5, 6].map(rate); console.log(`列车过桥彩砖：粗看认出 ${Math.round(a * 100)}% → ${Math.round(b * 100)}%`); assert.ok(a <= 0.55 && b >= 0.9);
 });

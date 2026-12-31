@@ -306,21 +306,36 @@
     气球越岭: { 3: [[0, [61, 65, 90], [23, 66, 45], [73, 42, 180], [68, 20, 0], 0], [[33, 75, 0], [65, 58, 90], [26, 53, 60], [75, 38, 180], [65, 13, 0], 0]] },
     雨夜撑伞: { 0: ['021020040', '021020540'] }
   };
+  /* 第七代换的。写法同上。 */
+  const NEXT = {
+    林中茶壶: { 3: [[[47, 95, 0], [23, 26, 0], [52, 70, 0], [48, 48, 0], [83, 12, 0], [81, 69, 90]], [[46, 95, 0], [5, 34, 0], [58, 72, 0], [82, 43, 0], [88, 12, 0], [55, 57, 0]]] },
+    鲸游晴海: { 3: [[[42, 80, 0], [28, 31, 0], [23, 63, 0], [82, 50, 180], [66, 30, 0], [56, 70, 0]], [[40, 79, 0], [27, 34, 0], [22, 65, 0], [82, 50, 180], [66, 30, 0], [54, 72, 0]]] },
+    雪夜姜饼: { 0: ['030020121', '020020121'], 3: [[[48, 40, 0], [46, 85, 15], [46, 66, 0], [45, 87, 0], [47, 20, 0], 0], [[54, 47, 0], [94, 73, 0], 0, [18, 63, 0], [50, 25, 0], [45, 81, 0]]] },
+    列车过桥: { 0: ['414130422', '414130224'] },
+    沙滩海龟: { 0: ['442235334', '442335334'] },
+    竹坞人家: { 0: ['322322033', '222322033'] },
+    雪山晨光: { 1: [[[2, 63, 29, 32, 46, 52, 54, 47], [46, 52, 72, 12, 86, 26, 93, 43]], [[2, 70, 29, 37, 40, 58, 51, 65], [40, 58, 73, 13, 98, 55, 89, 68]]] },
+    竹影锦鲤: { 1: [[[6, 67, 58, 30, 65, 62, 12, 35, 1], [94, 2, 94, 30, 94, 67, 94, 98]], [[9, 67, 58, 29, 71, 61, 9, 37, 1], [94, 3, 94, 33, 94, 68, 95, 98]]] },
+    豆茎入云: { 1: [[[44, 96, 56, 74, 40, 50, 56, 28, 1], [22, 18, 40, 16, 63, 28, 84, 14, 1]], [[56, 87, 38, 59, 62, 35, 42, 16, 1], [63, 77, 82, 58, 98, 68, 77, 85]]] },
+    气球越岭: { 1: [[[62, 67, 44, 19, 92, 19, 72, 64, 1], [3, 16, 23, 6, 28, 10, 34, 17, 1]], [[63, 70, 42, 20, 92, 19, 71, 69, 1], [2, 68, 21, 52, 38, 72, 62, 59]]] }
+  };
   /* 印章几乎总挑到只有一台认得出的几幅。 */
   const SHY = ['桥下落日', '冰原企鹅', '蘑菇人家', '水乡白鹭'];
   const READ = [d => [...d].map(Number), d => [0, 1].map(i => (d[i] ? [0, 2, 4, 6].map(k => [d[i][k], d[i][k + 1]].concat(k === 0 && d[i][8] ? 1 : [])) : [])),
     d => lay(2, [0, 1, 2, 3].map(i => d.s[i]).concat(d.o)), d => lay(3, d)];
   const has = (set, scene, tool) => !!(set[scene.key] && set[scene.key][tool]);
-  const isLate = (scene, tool, last) => has(LATE, scene, tool) || (!!last && has(LAST, scene, tool));
-  /* bent、tuned、late、last 依次是第三、四、五、六代起才用的草案。 */
-  function of(scene, tool, wall, bent, tuned, late, last) {
+  /* 换过的草案，新的在前：从第几代脑子起用、写在哪儿。没换过的用最早那份。 */
+  const REDONE = [[6, NEXT], [5, LAST], [4, LATE]];
+  const redone = (scene, tool, brain) => REDONE.find(([since, set]) => brain >= since && has(set, scene, tool));
+  /* brain 是画法的代数，见 ai.js。同一幅图同一代总给同一个数组。 */
+  function of(scene, tool, wall, brain = 0) {
     if (tool === 4) return printsOf(scene, wall).slice(0, 2);
     let c = cache.get(scene);
-    if (!c) cache.set(scene, c = []);
-    if (last && has(LAST, scene, tool)) return c.last || (c.last = LAST[scene.key][tool].map(READ[tool]));
-    if (late && has(LATE, scene, tool)) return c.late || (c.late = LATE[scene.key][tool].map(READ[tool]));
-    if (bent && tool === 1 && BENDS[scene.key]) return c.bent || (c.bent = of(scene, 1, wall).map((d, i) => bend(d, BENDS[scene.key][i])));
-    if (tuned && tool === 3 && TUNED[scene.key]) return c.tuned || (c.tuned = TUNED[scene.key].map(d => lay(3, d)));
+    if (!c) cache.set(scene, c = {});
+    const keep = (name, make) => c[name] || (c[name] = make()), hit = redone(scene, tool, brain);
+    if (hit) return keep(`${tool}.${hit[0]}`, () => hit[1][scene.key][tool].map(READ[tool]));
+    if (brain > 1 && tool === 1 && BENDS[scene.key]) return keep('bent', () => of(scene, 1, wall).map((d, i) => bend(d, BENDS[scene.key][i])));
+    if (brain > 2 && tool === 3 && TUNED[scene.key]) return keep('tuned', () => TUNED[scene.key].map(d => lay(3, d)));
     if (!c[tool]) {
       const t = TRACED[scene.key];
       c[tool] = [() => bricks(scene),
@@ -356,5 +371,5 @@
     }
     return data.reduce((d, it, i) => (it ? TOOLS[tool].edit(d, { op: 'put', i, x: it.x + dx + off(1), y: it.y + dy + off(1) }).data || d : d), data);
   }
-  G.drafts = { of, vary, isLate, prints: printsOf, TUNED, LATE, LAST, SHY };
+  G.drafts = { of, vary, redone, prints: printsOf, TUNED, LATE, LAST, NEXT, SHY };
 })(globalThis);

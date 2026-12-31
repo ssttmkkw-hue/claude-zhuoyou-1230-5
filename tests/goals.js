@@ -14,7 +14,7 @@ function play(mode, level, len, seed, skill, roll) {
     if (rules.botTurn(s)) { act(ai.move(rules.view(s, s.seat), wall, rules.lotOf(s, s.round, s.seat))); continue; }
     const goal = rules.targetsOf(s, s.round);
     /* 真人造景取两份草案里的随便一份，猜图按 skill 猜对。 */
-    if (s.phase === 'build') { s = { ...s, draft: drafts.of(wall[goal[s.seat]], rules.toolOf(s.seat, s.round, s.first), wall, true)[roll() < 0.5 ? 0 : 1] }; act({ type: 'seal' }); continue; }
+    if (s.phase === 'build') { s = { ...s, draft: drafts.of(wall[goal[s.seat]], rules.toolOf(s.seat, s.round, s.first), wall, 6)[roll() < 0.5 ? 0 : 1] }; act({ type: 'seal' }); continue; }
     [0, 1, 2].filter(of => of !== s.seat).forEach(of => act({ type: 'pick', of, at: roll() < skill ? goal[of] : (goal[of] + 1 + Math.floor(roll() * 8)) % 9 }));
     act({ type: 'lock' });
   }
